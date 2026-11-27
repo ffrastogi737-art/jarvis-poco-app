@@ -5,6 +5,7 @@ import '../engine/outfit_engine.dart';
 import '../strings.dart';
 import '../theme.dart';
 import '../widgets/common.dart';
+import '../widgets/flatlay.dart';
 
 class ResultScreen extends ConsumerStatefulWidget {
   final Request request;
@@ -20,6 +21,7 @@ class _ResultScreenState extends ConsumerState<ResultScreen> {
   String? message;
   int? savedId;
   bool worn = false;
+  final shot = GlobalKey();
 
   @override
   void initState() {
@@ -58,21 +60,15 @@ class _ResultScreenState extends ConsumerState<ResultScreen> {
     final o = outfit;
     return Scaffold(
       appBar: AppBar(title: Text('Outfit Result', style: serif(22)), actions: [
+        if (o != null) IconButton(onPressed: () => shareFlatLay(shot), icon: const Icon(Icons.ios_share)),
         if (o != null) IconButton(onPressed: toggleSave, icon: Icon(savedId != null ? Icons.favorite : Icons.favorite_border, color: savedId != null ? Colors.redAccent : null)),
       ]),
       body: o == null
           ? Center(child: Padding(padding: const EdgeInsets.all(32), child: Text(message ?? 'No outfit found for this occasion.', textAlign: TextAlign.center, style: const TextStyle(color: C.grey))))
           : ListView(padding: const EdgeInsets.all(16), children: [
-              Container(
-                padding: const EdgeInsets.all(14), decoration: BoxDecoration(color: C.green.withValues(alpha: .1), borderRadius: BorderRadius.circular(24)),
-                child: Column(children: [
-                  Align(alignment: Alignment.centerLeft, child: Container(padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4), decoration: BoxDecoration(color: C.green, borderRadius: BorderRadius.circular(12)), child: const Text('From Your Wardrobe ✓', style: TextStyle(color: Colors.white, fontSize: 11)))),
-                  const SizedBox(height: 12),
-                  Wrap(spacing: 12, runSpacing: 12, alignment: WrapAlignment.center, children: [
-                    for (final i in o.items) Column(children: [ItemTile(i, size: 84), const SizedBox(height: 4), SizedBox(width: 84, child: Text(i.name, maxLines: 1, overflow: TextOverflow.ellipsis, textAlign: TextAlign.center, style: const TextStyle(fontSize: 11, color: C.grey)))]),
-                  ]),
-                ]),
-              ),
+              Align(alignment: Alignment.centerLeft, child: Container(padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4), decoration: BoxDecoration(color: C.green, borderRadius: BorderRadius.circular(12)), child: const Text('From Your Wardrobe ✓', style: TextStyle(color: Colors.white, fontSize: 11)))),
+              const SizedBox(height: 10),
+              ClipRRect(borderRadius: BorderRadius.circular(24), child: FlatLay(o, boundary: shot)),
               const SizedBox(height: 16),
               Text(S.whyWorks, style: serif(20)),
               const SizedBox(height: 6),

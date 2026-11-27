@@ -6,6 +6,7 @@ import 'package:stylevault/data/db.dart';
 import 'package:stylevault/data/demo.dart';
 import 'package:stylevault/engine/outfit_engine.dart';
 import 'package:stylevault/main.dart';
+import 'package:stylevault/services/ai.dart';
 import 'package:stylevault/services/weather.dart';
 
 final _withIds = [
@@ -55,7 +56,7 @@ void main() {
     t.view.physicalSize = const Size(1080, 4000);
     t.view.devicePixelRatio = 3;
     addTearDown(t.view.reset);
-    await t.pumpWidget(ProviderScope(overrides: [wardrobeProvider.overrideWith(_Fake.new), looksProvider.overrideWith(_FakeLooks.new), profileProvider.overrideWith(_FakeProfile.new), planProvider.overrideWith(_FakePlan.new), weatherProvider.overrideWith((_) async => Weather.fallback)], child: const StyleVaultApp()));
+    await t.pumpWidget(ProviderScope(overrides: [wardrobeProvider.overrideWith(_Fake.new), looksProvider.overrideWith(_FakeLooks.new), profileProvider.overrideWith(_FakeProfile.new), planProvider.overrideWith(_FakePlan.new), weatherProvider.overrideWith((_) async => Weather.fallback), aiProvider.overrideWith((_) async => null)], child: const StyleVaultApp()));
     Future<void> open(String label, {bool back = true}) async {
       await t.tap(find.text(label).first);
       await t.pump();
@@ -79,11 +80,25 @@ void main() {
     await open('Party', back: false);
     await pop();
     await pop();
-    await open('Try-On');
+    await open('Try-On', back: false);
+    await open('Apply Outfit', back: false);
+    await pop();
+    await t.tap(find.byIcon(Icons.settings_outlined));
+    await t.pump();
+    await t.pump(const Duration(milliseconds: 600));
+    expect(find.text('Back up wardrobe'), findsOneWidget);
+    await pop();
     await open('Try Another Look ✨', back: false);
     for (final tab in ['Wardrobe', 'Planner', 'AI Stylist', 'Insights', 'Home']) {
       await open(tab, back: false);
     }
+    await open('AI Stylist', back: false);
+    await t.enterText(find.byType(TextField), 'what should I wear for a birthday party?');
+    await t.tap(find.byIcon(Icons.arrow_forward));
+    await t.pump();
+    await t.pump(const Duration(milliseconds: 600));
+    expect(find.textContaining('Birthday look'), findsOneWidget);
+    expect(find.text('From My Wardrobe'), findsOneWidget);
     await open('Wardrobe', back: false);
     await open('Add Clothing');
   });

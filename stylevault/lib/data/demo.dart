@@ -49,39 +49,6 @@ const demoItems = <Item>[
   Item('Sunglasses', 'Black', Cat.accessory, black, Icons.wb_sunny_outlined),
 ];
 
-Item byName(String n) => demoItems.firstWhere((i) => i.name == n);
-
-class Look {
-  final String title;
-  final List<Item> items;
-  const Look(this.title, this.items);
-}
-
-final todayLook = Look('Smart Casual', [
-  byName('Olive Shirt'), byName('Cream Trousers'), byName('White Sneakers'),
-  byName('Gold Watch'), byName('Sunglasses'),
-]);
-final partyLook = Look('Party', [
-  byName('Burgundy Shirt'), byName('Black Trousers'), byName('Brown Loafers'), byName('Gold Watch'),
-]);
-
-class DayRow {
-  final String day, date, temp, activity;
-  final IconData weather;
-  final Item top, bottom;
-  const DayRow(this.day, this.date, this.weather, this.temp, this.activity, this.top, this.bottom);
-}
-
-final weekPlan = <DayRow>[
-  DayRow('Mon', '24 Nov', Icons.wb_sunny, '22°C', 'Office', byName('Olive Shirt'), byName('Cream Trousers')),
-  DayRow('Tue', '25 Nov', Icons.cloud, '24°C', 'College', byName('Burgundy Shirt'), byName('Black Trousers')),
-  DayRow('Wed', '26 Nov', Icons.wb_sunny, '23°C', 'Gym / Active', byName('Navy Polo'), byName('Cream Trousers')),
-  DayRow('Thu', '27 Nov', Icons.cloud, '22°C', 'Meeting', byName('Navy Polo'), byName('Cream Trousers')),
-  DayRow('Fri', '28 Nov', Icons.wb_sunny, '25°C', 'Casual', byName('Burgundy Shirt'), byName('Cream Trousers')),
-  DayRow('Sat', '29 Nov', Icons.wb_sunny, '21°C', 'Party', byName('Burgundy Shirt'), byName('Black Trousers')),
-  DayRow('Sun', '30 Nov', Icons.cloud, '24°C', 'Relaxed', byName('Cream Sweater'), byName('Blue Jeans')),
-];
-
 const occasions = <(String, IconData, Color)>[
   ('Wedding', Icons.diversity_1, Color(0xFFB08A3E)), ('Party', Icons.celebration, Color(0xFF22304F)),
   ('Birthday', Icons.cake, Color(0xFF6E1A28)), ('Date', Icons.favorite, Color(0xFF2B3A4D)),

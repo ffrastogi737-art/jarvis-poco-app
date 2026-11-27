@@ -1,13 +1,70 @@
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
-import '../data/demo.dart';
+import '../data/db.dart';
+import '../engine/outfit_engine.dart';
+import '../services/ai.dart';
 import '../theme.dart';
 import '../widgets/common.dart';
 
-class StylistScreen extends StatelessWidget {
+class ChatMsg {
+  final bool user;
+  final String text;
+  final Outfit? outfit;
+  const ChatMsg(this.user, this.text, [this.outfit]);
+}
+
+class ChatNotifier extends Notifier<List<ChatMsg>> {
+  @override
+  List<ChatMsg> build() => const [ChatMsg(false, 'Hi Krishna! Ask me what to wear — e.g. "birthday party", "office meeting" or "kal shaadi hai".')];
+
+  Future<void> send(WidgetRef r, String q) async {
+    q = q.trim();
+    if (q.isEmpty) return;
+    state = [...state, ChatMsg(true, q)];
+    final occ = parseOccasion(q), w = ref.read(wardrobeProvider).value ?? [], miss = missingFor(w);
+    if (occ == null) { state = [...state, const ChatMsg(false, 'Tell me the occasion — party, office, wedding, date, college, festival, travel or a casual outing.')]; return; }
+    if (miss != null) { state = [...state, ChatMsg(false, miss)]; return; }
+    final e = OutfitEngine(), o = e.pick(e.rank(w, makeRequest(r, occ)));
+    if (o == null) { state = [...state, const ChatMsg(false, 'I could not build an outfit for that yet.')]; return; }
+    var text = "Here's a stylish $occ look from your wardrobe. ${o.why}";
+    try {
+      final ai = await ref.read(aiProvider.future);
+      if (ai != null) text = await ai.phrase(q, occ, o.items.map((i) => i.name).toList(), o.why);
+    } catch (_) {/* no key / offline: keep the rule-based text */}
+    state = [...state, ChatMsg(false, text, o)];
+  }
+}
+
+final chatProvider = NotifierProvider<ChatNotifier, List<ChatMsg>>(ChatNotifier.new);
+
+class StylistScreen extends ConsumerStatefulWidget {
   const StylistScreen({super.key});
   @override
+  ConsumerState<StylistScreen> createState() => _StylistScreenState();
+}
+
+class _StylistScreenState extends ConsumerState<StylistScreen> {
+  final input = TextEditingController(), scroll = ScrollController();
+  bool busy = false;
+
+  Future<void> send() async {
+    final t = input.text;
+    if (busy || t.trim().isEmpty) return;
+    input.clear();
+    setState(() => busy = true);
+    await ref.read(chatProvider.notifier).send(ref, t);
+    if (!mounted) return;
+    setState(() => busy = false);
+    await Future<void>.delayed(const Duration(milliseconds: 100));
+    if (scroll.hasClients) scroll.animateTo(scroll.position.maxScrollExtent, duration: const Duration(milliseconds: 250), curve: Curves.easeOut);
+  }
+
+  @override
+  void dispose() { input.dispose(); scroll.dispose(); super.dispose(); }
+
+  @override
   Widget build(BuildContext context) {
-    final look = partyLook;
+    final msgs = ref.watch(chatProvider);
     return Column(children: [
       Padding(
         padding: const EdgeInsets.fromLTRB(16, 16, 16, 8),
@@ -20,27 +77,32 @@ class StylistScreen extends StatelessWidget {
         ]),
       ),
       Expanded(
-        child: ListView(padding: const EdgeInsets.all(16), children: [
-          Align(alignment: Alignment.centerRight, child: Container(padding: const EdgeInsets.all(12), decoration: BoxDecoration(color: C.green, borderRadius: BorderRadius.circular(18)), child: const Text('What should I wear for a birthday party?', style: TextStyle(color: Colors.white)))),
-          const SizedBox(height: 14),
-          const Text("Here's a stylish birthday look from your wardrobe:"),
-          const SizedBox(height: 10),
-          Container(
-            padding: const EdgeInsets.all(12), decoration: cardDeco(context),
-            child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-              ItemRow(look.items, size: 64),
-              const SizedBox(height: 10),
-              const Wrap(spacing: 8, runSpacing: 6, children: [Tag('Stylish'), Tag('Party Ready'), Tag('From My Wardrobe')]),
-            ]),
-          ),
+        child: ListView(controller: scroll, padding: const EdgeInsets.all(16), children: [
+          for (final m in msgs) ...[
+            if (m.user)
+              Align(alignment: Alignment.centerRight, child: Container(margin: const EdgeInsets.only(bottom: 14), padding: const EdgeInsets.all(12), decoration: BoxDecoration(color: C.green, borderRadius: BorderRadius.circular(18)), child: Text(m.text, style: const TextStyle(color: Colors.white))))
+            else ...[
+              Padding(padding: const EdgeInsets.only(bottom: 10), child: Text(m.text)),
+              if (m.outfit != null)
+                Container(
+                  margin: const EdgeInsets.only(bottom: 14), padding: const EdgeInsets.all(12), decoration: cardDeco(context),
+                  child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                    ItemRow(m.outfit!.items, size: 64),
+                    const SizedBox(height: 10),
+                    Wrap(spacing: 8, runSpacing: 6, children: [const Tag('From My Wardrobe'), for (final t in m.outfit!.tags.take(3)) Tag(t)]),
+                  ]),
+                ),
+            ],
+          ],
+          if (busy) const Padding(padding: EdgeInsets.only(bottom: 14), child: Shimmer(h: 40)),
         ]),
       ),
       Padding(
         padding: const EdgeInsets.all(12),
         child: Row(children: [
-          Expanded(child: Container(padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12), decoration: cardDeco(context, r: 30), child: const Row(children: [Expanded(child: Text('Ask anything about style...', style: TextStyle(color: C.grey))), Icon(Icons.mic_none, color: C.grey)]))),
+          Expanded(child: Container(padding: const EdgeInsets.symmetric(horizontal: 16), decoration: cardDeco(context, r: 30), child: TextField(controller: input, onSubmitted: (_) => send(), textInputAction: TextInputAction.send, decoration: const InputDecoration(hintText: 'Ask anything about style...', border: InputBorder.none)))),
           const SizedBox(width: 8),
-          const CircleAvatar(radius: 24, backgroundColor: C.green, child: Icon(Icons.arrow_forward, color: Colors.white)),
+          GestureDetector(onTap: send, child: const CircleAvatar(radius: 24, backgroundColor: C.green, child: Icon(Icons.arrow_forward, color: Colors.white))),
         ]),
       ),
     ]);

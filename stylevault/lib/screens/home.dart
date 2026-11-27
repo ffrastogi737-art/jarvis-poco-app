@@ -7,6 +7,7 @@ import '../theme.dart';
 import '../widgets/common.dart';
 import 'generator.dart';
 import 'occasions.dart';
+import 'settings.dart';
 import 'tryon.dart';
 
 class HomeScreen extends ConsumerStatefulWidget {
@@ -38,7 +39,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
             Text('${wd[now.weekday - 1]}, ${now.day} ${mo[now.month - 1]}', style: const TextStyle(color: C.grey)),
           ]),
         ),
-        const Icon(Icons.notifications_none), const SizedBox(width: 10),
+        IconButton(onPressed: () => go(context, const SettingsScreen()), icon: const Icon(Icons.settings_outlined)),
         const CircleAvatar(backgroundColor: C.green, child: Text('K', style: TextStyle(color: Colors.white))),
       ]),
       const SizedBox(height: 14),
