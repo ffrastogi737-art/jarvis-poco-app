@@ -1,34 +1,41 @@
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
-import '../data/demo.dart';
+import '../data/db.dart';
+import '../services/weather.dart';
 import '../strings.dart';
 import '../theme.dart';
 import '../widgets/common.dart';
 import 'generator.dart';
 import 'occasions.dart';
-import 'result.dart';
 import 'tryon.dart';
 
-class HomeScreen extends StatefulWidget {
+class HomeScreen extends ConsumerStatefulWidget {
   final void Function(int) onTab;
   const HomeScreen({super.key, required this.onTab});
   @override
-  State<HomeScreen> createState() => _HomeScreenState();
+  ConsumerState<HomeScreen> createState() => _HomeScreenState();
 }
 
-class _HomeScreenState extends State<HomeScreen> {
-  bool saved = false;
+class _HomeScreenState extends ConsumerState<HomeScreen> {
+  int? savedId;
+  bool worn = false;
   @override
   Widget build(BuildContext context) {
-    final look = todayLook;
+    final today = ref.watch(todayProvider);
+    final wx = ref.watch(weatherProvider).value ?? Weather.fallback;
+    final o = today.outfit;
+    final now = DateTime.now();
+    const wd = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'], mo = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+    final hello = now.hour < 12 ? 'Good Morning' : now.hour < 17 ? 'Good Afternoon' : 'Good Evening';
     return ListView(padding: const EdgeInsets.all(16), children: [
       Row(children: [
         Expanded(
           child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
             Row(children: [
-              Flexible(child: Text('${S.greeting}, ${S.userName}', maxLines: 1, overflow: TextOverflow.ellipsis, style: serif(22))),
+              Flexible(child: Text('$hello, ${S.userName}', maxLines: 1, overflow: TextOverflow.ellipsis, style: serif(22))),
               const SizedBox(width: 6), const Icon(Icons.workspace_premium, color: C.gold, size: 22),
             ]),
-            const Text('Thu, 27 Nov', style: TextStyle(color: C.grey)),
+            Text('${wd[now.weekday - 1]}, ${now.day} ${mo[now.month - 1]}', style: const TextStyle(color: C.grey)),
           ]),
         ),
         const Icon(Icons.notifications_none), const SizedBox(width: 10),
@@ -38,11 +45,11 @@ class _HomeScreenState extends State<HomeScreen> {
       Container(
         padding: const EdgeInsets.all(14), decoration: cardDeco(context),
         child: Row(children: [
-          const Icon(Icons.wb_cloudy, color: C.gold, size: 36), const SizedBox(width: 12),
+          Icon(wx.icon, color: C.gold, size: 36), const SizedBox(width: 12),
           Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
             Text(S.city, style: const TextStyle(fontWeight: FontWeight.w600)),
-            Text('22°C', style: serif(26)),
-            const Text('Partly Cloudy', style: TextStyle(color: C.grey, fontSize: 12)),
+            Text('${wx.temp.round()}°C', style: serif(26)),
+            Text(wx.condition, style: const TextStyle(color: C.grey, fontSize: 12)),
           ]),
         ]),
       ),
@@ -62,28 +69,39 @@ class _HomeScreenState extends State<HomeScreen> {
             ]),
           ),
           const SizedBox(height: 12),
-          const Wrap(spacing: 8, children: [Text('Smart Casual', style: TextStyle(color: C.gold)), Text('• Office', style: TextStyle(color: Colors.white70)), Text('• Comfortable', style: TextStyle(color: Colors.white70))]),
-          const SizedBox(height: 16),
-          ItemRow(look.items, size: 58),
-          const SizedBox(height: 16),
-          Row(children: [
-            Expanded(
-              child: GestureDetector(
-                onTap: () => go(context, ResultScreen(look: look)),
-                child: Container(
-                  height: 46, alignment: Alignment.center,
-                  decoration: BoxDecoration(color: const Color(0xFFF1D98F), borderRadius: BorderRadius.circular(26)),
-                  child: const Text('${S.tryAnother} ✨', style: TextStyle(color: C.ink, fontWeight: FontWeight.w600)),
+          if (o == null) Padding(padding: const EdgeInsets.symmetric(vertical: 12), child: Text(today.message ?? 'No outfit found.', style: const TextStyle(color: Colors.white70)))
+          else ...[
+            Wrap(spacing: 8, children: [Text(today.request.occasion, style: const TextStyle(color: C.gold)), for (final t in o.tags.take(2)) Text('• $t', style: const TextStyle(color: Colors.white70))]),
+            const SizedBox(height: 16),
+            ItemRow(o.items, size: 58),
+            const SizedBox(height: 16),
+            Row(children: [
+              Expanded(
+                child: GestureDetector(
+                  onTap: () { ref.read(todayProvider.notifier).another(); setState(() { savedId = null; worn = false; }); },
+                  child: Container(
+                    height: 46, alignment: Alignment.center,
+                    decoration: BoxDecoration(color: const Color(0xFFF1D98F), borderRadius: BorderRadius.circular(26)),
+                    child: const Text('${S.tryAnother} ✨', style: TextStyle(color: C.ink, fontWeight: FontWeight.w600)),
+                  ),
                 ),
               ),
+              const SizedBox(width: 10),
+              IconButton.filled(
+                style: IconButton.styleFrom(backgroundColor: Colors.white12),
+                onPressed: () async {
+                  final n = ref.read(looksProvider.notifier);
+                  if (savedId != null) { await n.remove(savedId!); setState(() => savedId = null); }
+                  else { final id = await n.add(o, today.request); setState(() => savedId = id); }
+                },
+                icon: Icon(savedId != null ? Icons.favorite : Icons.favorite_border, color: savedId != null ? Colors.redAccent : Colors.white),
+              ),
+            ]),
+            TextButton(
+              onPressed: worn ? null : () async { await ref.read(looksProvider.notifier).wear(o, today.request); setState(() => worn = true); },
+              child: Text(worn ? 'Marked as worn ✓' : 'I wore this today', style: const TextStyle(color: Colors.white70)),
             ),
-            const SizedBox(width: 10),
-            IconButton.filled(
-              style: IconButton.styleFrom(backgroundColor: Colors.white12),
-              onPressed: () => setState(() => saved = !saved),
-              icon: Icon(saved ? Icons.favorite : Icons.favorite_border, color: saved ? Colors.redAccent : Colors.white),
-            ),
-          ]),
+          ],
         ]),
       ),
       const SizedBox(height: 16),

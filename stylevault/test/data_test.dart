@@ -1,12 +1,16 @@
 import 'dart:typed_data';
 import 'dart:ui';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 import 'package:stylevault/data/db.dart';
 import 'package:stylevault/data/demo.dart';
+import 'package:stylevault/engine/outfit_engine.dart';
 import 'package:stylevault/services/vision.dart';
+import 'package:stylevault/services/weather.dart';
 
 void main() {
+  dbTests();
   test('dominant colour ignores edges and names it', () {
     const w = 10, h = 10;
     final px = Uint8List(w * h * 4);
@@ -34,5 +38,39 @@ void main() {
     expect((back.name, back.cat, back.color, back.isDemo), ('Rust Kurta', Cat.top, const Color(0xFFB7410E), false));
     await db.delete('items', where: 'isDemo=1');
     expect((await db.query('items')).length, 1);
+  });
+}
+
+void dbTests() {
+  test('weather parses open-meteo json and maps codes', () {
+    final w = Weather.parse({'current': {'temperature_2m': 18.4, 'weather_code': 61}, 'daily': {'time': ['2026-11-27'], 'temperature_2m_max': [21.0]}});
+    expect((w.temp, w.condition, w.tempOn(DateTime(2026, 11, 27)), w.tempOn(DateTime(2026, 12, 1))), (18.4, 'Rainy', 21.0, 18.4));
+  });
+
+  test('plan generates 7 persisted days, lock survives regenerate; wear bumps usage', () async {
+    sqfliteFfiInit();
+    databaseFactory = databaseFactoryFfi;
+    final db = await openDb(inMemoryDatabasePath);
+    final c = ProviderContainer(overrides: [dbProvider.overrideWith((_) => db), weatherProvider.overrideWith((_) async => Weather.fallback)]);
+    addTearDown(c.dispose);
+    final items = await c.read(wardrobeProvider.future);
+    var plan = await c.read(planProvider.future);
+    expect(plan.length, 7);
+    expect(plan.every((d) => d.outfit != null), isTrue);
+    expect((await db.query('plans')).length, 7);
+
+    await c.read(planProvider.notifier).toggleLock(2);
+    final locked = c.read(planProvider).value![2].outfit!.items.map((i) => i.id).toList();
+    await c.read(planProvider.notifier).regenerate();
+    plan = c.read(planProvider).value!;
+    expect(plan[2].locked, isTrue);
+    expect(plan[2].outfit!.items.map((i) => i.id).toList(), locked);
+
+    final o = plan[0].outfit!;
+    await c.read(looksProvider.notifier).wear(o, Request('Office', date: DateTime.now()));
+    final after = c.read(wardrobeProvider).value!;
+    final top = o.of(Cat.top)!;
+    expect(after.firstWhere((i) => i.id == top.id).timesWorn, items.firstWhere((i) => i.id == top.id).timesWorn + 1);
+    expect(c.read(looksProvider).value!.length, 1);
   });
 }

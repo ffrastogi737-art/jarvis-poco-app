@@ -1,10 +1,15 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'screens/shell.dart';
+import 'services/notify.dart';
 import 'strings.dart';
 import 'theme.dart';
 
-void main() => runApp(const ProviderScope(child: StyleVaultApp()));
+void main() {
+  WidgetsFlutterBinding.ensureInitialized();
+  scheduleMorningNotification(); // fire-and-forget; failures are swallowed
+  runApp(const ProviderScope(child: StyleVaultApp()));
+}
 
 class StyleVaultApp extends StatelessWidget {
   const StyleVaultApp({super.key});
