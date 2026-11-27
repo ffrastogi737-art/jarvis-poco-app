@@ -6,7 +6,7 @@ plugins {
 
 android {
     namespace = "com.krishna.stylevault"
-    compileSdk = flutter.compileSdkVersion
+    compileSdk = 37 // androidx.core 1.19 (via plugins) needs 37+
     ndkVersion = flutter.ndkVersion
 
     compileOptions {
