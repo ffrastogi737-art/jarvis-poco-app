@@ -1,70 +1,156 @@
+import 'dart:io';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:image_picker/image_picker.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:path/path.dart' as p;
+import 'package:path_provider/path_provider.dart';
+import '../data/db.dart';
 import '../data/demo.dart';
+import '../services/vision.dart';
 import '../theme.dart';
 import '../widgets/common.dart';
 
-class AddClothingScreen extends StatefulWidget {
-  const AddClothingScreen({super.key});
+class AddClothingScreen extends ConsumerStatefulWidget {
+  final ImageSource? source;
+  final Item? editing;
+  const AddClothingScreen({super.key, this.source, this.editing});
   @override
-  State<AddClothingScreen> createState() => _AddClothingScreenState();
+  ConsumerState<AddClothingScreen> createState() => _AddClothingScreenState();
 }
 
-class _AddClothingScreenState extends State<AddClothingScreen> with SingleTickerProviderStateMixin {
-  late final ctl = AnimationController(vsync: this, duration: const Duration(seconds: 5))..forward();
-  @override
-  void dispose() { ctl.dispose(); super.dispose(); }
+class _AddClothingScreenState extends ConsumerState<AddClothingScreen> with SingleTickerProviderStateMixin {
+  late final ctl = AnimationController(vsync: this, duration: const Duration(seconds: 3));
   static const steps = ['Auto Detect', 'Category', 'Colour', 'Type', 'Style'];
+  static const styleOpts = ['Casual', 'Smart Casual', 'Formal', 'Ethnic', 'Streetwear'];
+  String path = '';
+  bool analysing = false;
+  Cat cat = Cat.top;
+  Color color = const Color(0xFF808080);
+  final type = TextEditingController(), colour = TextEditingController();
+  String style = 'Casual';
+
   @override
-  Widget build(BuildContext context) => Scaffold(
-        appBar: AppBar(title: Text('Add New Clothing', style: serif(22))),
-        body: ListView(padding: const EdgeInsets.all(16), children: [
-          AnimatedBuilder(
-            animation: ctl,
-            builder: (_, _) {
-              final done = (ctl.value * (steps.length + 1)).floor().clamp(0, steps.length);
-              return Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                Expanded(
-                  child: Container(
-                    height: 280, decoration: BoxDecoration(color: const Color(0xFF1B1710), borderRadius: BorderRadius.circular(24)),
-                    child: Stack(alignment: Alignment.center, children: [
-                      const ItemTile(Item('Shirt', 'Beige', Cat.top, Color(0xFFD9C7A0), Icons.checkroom), size: 130),
-                      Positioned.fill(child: CustomPaint(painter: _Brackets(ctl.value))),
+  void initState() {
+    super.initState();
+    final e = widget.editing;
+    if (e != null) {
+      path = e.imagePath; cat = e.cat; color = e.color; type.text = e.subType; colour.text = e.colorName;
+      style = e.styles.isEmpty ? 'Casual' : e.styles.first;
+    } else if (widget.source != null) {
+      WidgetsBinding.instance.addPostFrameCallback((_) => pick(widget.source!));
+    }
+  }
+
+  @override
+  void dispose() { ctl.dispose(); type.dispose(); colour.dispose(); super.dispose(); }
+
+  Future<void> pick(ImageSource src) async {
+    final messenger = ScaffoldMessenger.of(context);
+    try {
+      final x = await ImagePicker().pickImage(source: src, maxWidth: 1200, imageQuality: 85);
+      if (x == null) { if (path.isEmpty && mounted && widget.source != null) Navigator.pop(context); return; }
+      final dir = Directory(p.join((await getApplicationDocumentsDirectory()).path, 'clothes'))..createSync(recursive: true);
+      final saved = await File(x.path).copy(p.join(dir.path, '${DateTime.now().millisecondsSinceEpoch}.jpg'));
+      setState(() { path = saved.path; analysing = true; });
+      ctl.repeat();
+      final r = await Future.wait([dominantColor(saved.path), mlLabels(saved.path)]);
+      final c = r[0] as Color, guess = guessFromLabels(r[1] as List<String>);
+      if (!mounted) return;
+      ctl.stop();
+      setState(() {
+        analysing = false; color = c; colour.text = colorName(c);
+        if (guess != null) { cat = guess.$1; type.text = guess.$2; }
+      });
+    } catch (e) {
+      ctl.stop();
+      if (mounted) setState(() => analysing = false);
+      messenger.showSnackBar(SnackBar(content: Text('Could not read photo: $e')));
+    }
+  }
+
+  Future<void> save() async {
+    final n = ref.read(wardrobeProvider.notifier);
+    final t = type.text.trim(), cn = colour.text.trim();
+    final name = '$cn $t'.trim().isEmpty ? 'New item' : '$cn $t'.trim();
+    final e = widget.editing;
+    if (e != null) {
+      await n.save(e.copyWith(name: name, cat: cat, color: color, colorName: cn, subType: t, styles: [style]));
+    } else {
+      await n.add(Item(name, cn, cat, color, catIcon[cat]!, imagePath: path, subType: t, styles: [style]));
+    }
+    if (mounted) Navigator.pop(context);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final hasPhoto = path.isNotEmpty;
+    return Scaffold(
+      appBar: AppBar(title: Text(widget.editing == null ? 'Add New Clothing' : 'Edit Clothing', style: serif(22))),
+      body: ListView(padding: const EdgeInsets.all(16), children: [
+        AnimatedBuilder(
+          animation: ctl,
+          builder: (_, _) {
+            final done = analysing ? (ctl.value * steps.length).floor() : (hasPhoto ? steps.length : 0);
+            return Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              Expanded(
+                child: Container(
+                  height: 280, clipBehavior: Clip.antiAlias, decoration: BoxDecoration(color: const Color(0xFF1B1710), borderRadius: BorderRadius.circular(24)),
+                  child: Stack(fit: StackFit.expand, children: [
+                    if (hasPhoto) Image.file(File(path), fit: BoxFit.cover)
+                    else Column(mainAxisAlignment: MainAxisAlignment.center, children: [
+                      const Icon(Icons.checkroom, color: C.gold, size: 44), const SizedBox(height: 12),
+                      TextButton.icon(onPressed: () => pick(ImageSource.camera), icon: const Icon(Icons.photo_camera_outlined, color: C.gold), label: const Text('Camera', style: TextStyle(color: Colors.white))),
+                      TextButton.icon(onPressed: () => pick(ImageSource.gallery), icon: const Icon(Icons.image_outlined, color: C.gold), label: const Text('Gallery', style: TextStyle(color: Colors.white))),
+                    ]),
+                    if (analysing || hasPhoto) CustomPaint(painter: _Brackets(analysing ? ctl.value : 0)),
+                  ]),
+                ),
+              ),
+              const SizedBox(width: 12),
+              SizedBox(width: 105, child: Column(children: [
+                for (var i = 0; i < steps.length; i++)
+                  Padding(
+                    padding: const EdgeInsets.only(bottom: 14),
+                    child: Row(children: [
+                      Expanded(child: Text(steps[i], textAlign: TextAlign.right, maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 12, color: i < done ? null : C.grey))),
+                      const SizedBox(width: 6),
+                      Icon(i < done ? Icons.check_circle : Icons.circle_outlined, size: 20, color: i < done ? C.green : C.grey),
                     ]),
                   ),
-                ),
-                const SizedBox(width: 12),
-                SizedBox(width: 105, child: Column(children: [
-                  for (var i = 0; i < steps.length; i++)
-                    Padding(
-                      padding: const EdgeInsets.only(bottom: 14),
-                      child: Row(children: [
-                        Expanded(child: Text(steps[i], textAlign: TextAlign.right, maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 12, color: i < done ? null : C.grey))),
-                        const SizedBox(width: 6),
-                        Icon(i < done ? Icons.check_circle : Icons.circle_outlined, size: 20, color: i < done ? C.green : C.grey),
-                      ]),
-                    ),
-                ])),
-              ]);
-            },
-          ),
+              ])),
+            ]);
+          },
+        ),
+        if (hasPhoto && !analysing) ...[
           const SizedBox(height: 14),
           Container(
             padding: const EdgeInsets.all(14), decoration: cardDeco(context),
-            child: const Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-              Text('AI Recognized ✓', style: TextStyle(color: C.gold, fontWeight: FontWeight.w600)),
-              SizedBox(height: 6),
-              Text('Shirt • Light Beige • Casual • Full Sleeve', style: TextStyle(fontWeight: FontWeight.w500)),
-              Text('Tap any field to edit (editable in Phase 2)', style: TextStyle(color: C.grey, fontSize: 12)),
+            child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              const Text('AI Recognized ✓ — edit anything', style: TextStyle(color: C.gold, fontWeight: FontWeight.w600)),
+              const SizedBox(height: 10),
+              Wrap(spacing: 8, runSpacing: 8, children: [for (final c in Cat.values) Pill(c.name, selected: cat == c, onTap: () => setState(() => cat = c))]),
+              const SizedBox(height: 10),
+              TextField(controller: type, decoration: const InputDecoration(labelText: 'Type (shirt, jeans, sneakers…)')),
+              Row(children: [
+                Container(width: 26, height: 26, margin: const EdgeInsets.only(right: 10, top: 8), decoration: BoxDecoration(color: color, shape: BoxShape.circle, border: Border.all(color: C.grey.withValues(alpha: .4)))),
+                Expanded(child: TextField(controller: colour, decoration: const InputDecoration(labelText: 'Colour'))),
+              ]),
+              const SizedBox(height: 10),
+              Wrap(spacing: 8, runSpacing: 8, children: [for (final s in styleOpts) Pill(s, selected: style == s, onTap: () => setState(() => style = s))]),
             ]),
           ),
-          const SizedBox(height: 20),
-          Row(children: [
-            Expanded(child: Pill('Retake', icon: Icons.refresh, onTap: () {})),
+        ],
+        const SizedBox(height: 20),
+        Row(children: [
+          if (widget.editing == null) ...[
+            Expanded(child: Pill('Retake', icon: Icons.refresh, onTap: () => pick(ImageSource.camera))),
             const SizedBox(width: 12),
-            Expanded(flex: 2, child: GreenButton('Add to Wardrobe ✓', sparkle: false, onTap: () => Navigator.pop(context))),
-          ]),
+          ],
+          Expanded(flex: 2, child: GreenButton(widget.editing == null ? 'Add to Wardrobe ✓' : 'Save ✓', sparkle: false, onTap: hasPhoto && !analysing ? save : null)),
         ]),
-      );
+      ]),
+    );
+  }
 }
 
 class _Brackets extends CustomPainter {
@@ -78,8 +164,7 @@ class _Brackets extends CustomPainter {
       c.drawLine(Offset(x, y), Offset(x + dx * l, y), p);
       c.drawLine(Offset(x, y), Offset(x, y + dy * l), p);
     }
-    final sy = m + (s.height - 2 * m) * ((t * 3) % 1);
-    c.drawLine(Offset(m, sy), Offset(s.width - m, sy), p..strokeWidth = 1.5);
+    if (t > 0) c.drawLine(Offset(m, m + (s.height - 2 * m) * t), Offset(s.width - m, m + (s.height - 2 * m) * t), p..strokeWidth = 1.5);
   }
   @override
   bool shouldRepaint(_Brackets o) => o.t != t;

@@ -1,3 +1,4 @@
+import 'dart:io';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 import '../data/demo.dart';
@@ -71,7 +72,10 @@ class ItemTile extends StatelessWidget {
         boxShadow: [BoxShadow(color: Colors.black.withValues(alpha: .06), blurRadius: 8, offset: const Offset(0, 3))],
       ),
       child: Stack(alignment: Alignment.center, children: [
-        Container(
+        if (item.imagePath.isNotEmpty)
+          ClipRRect(borderRadius: BorderRadius.circular(size * .28), child: Image.file(File(item.imagePath), width: size, height: size, fit: BoxFit.cover, cacheWidth: 300,
+              errorBuilder: (_, _, _) => Icon(item.icon, color: C.grey)))
+        else Container(
           width: size * .62, height: size * .62,
           decoration: BoxDecoration(color: item.color, borderRadius: BorderRadius.circular(size * .18),
               border: light ? Border.all(color: C.grey.withValues(alpha: .25)) : null),

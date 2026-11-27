@@ -3,13 +3,31 @@ import 'package:material_ui/material_ui.dart';
 enum Cat { top, bottom, outer, shoes, accessory }
 
 class Item {
-  final String name, colorName;
+  final int? id;
+  final String name, colorName, subType, pattern, sleeve, imagePath;
   final Cat cat;
   final Color color;
   final IconData icon;
-  final bool fav;
-  const Item(this.name, this.colorName, this.cat, this.color, this.icon, {this.fav = false});
+  final bool fav, isDemo;
+  final int formality, timesWorn;
+  final List<String> styles, occasions, seasons;
+  final DateTime? lastWorn;
+  const Item(this.name, this.colorName, this.cat, this.color, this.icon,
+      {this.fav = false, this.id, this.imagePath = '', this.subType = '', this.pattern = 'solid',
+      this.sleeve = '', this.isDemo = false, this.formality = 3, this.timesWorn = 0,
+      this.styles = const ['Casual'], this.occasions = const [], this.seasons = const ['all'], this.lastWorn});
+
+  Item copyWith({String? name, String? colorName, String? subType, Cat? cat, Color? color, bool? fav, List<String>? styles, String? sleeve, int? timesWorn, DateTime? lastWorn}) =>
+      Item(name ?? this.name, colorName ?? this.colorName, cat ?? this.cat, color ?? this.color, catIcon[cat ?? this.cat]!,
+          fav: fav ?? this.fav, id: id, imagePath: imagePath, subType: subType ?? this.subType, pattern: pattern,
+          sleeve: sleeve ?? this.sleeve, isDemo: isDemo, formality: formality, timesWorn: timesWorn ?? this.timesWorn,
+          styles: styles ?? this.styles, occasions: occasions, seasons: seasons, lastWorn: lastWorn ?? this.lastWorn);
 }
+
+const catIcon = {
+  Cat.top: Icons.checkroom, Cat.bottom: Icons.straighten, Cat.outer: Icons.dry_cleaning,
+  Cat.shoes: Icons.directions_walk, Cat.accessory: Icons.watch,
+};
 
 const olive = Color(0xFF5B6B2E), cream = Color(0xFFE8DBBE), navy = Color(0xFF1F2F55);
 const burgundy = Color(0xFF6E1A28), black = Color(0xFF1B1B1B), white = Color(0xFFF4F1EA);
