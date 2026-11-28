@@ -1,7 +1,6 @@
-import 'dart:convert';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
-import 'package:http/http.dart' as http;
+import 'gemini.dart';
 
 /// Order matters: "birthday party" must hit Birthday before Party. Includes Hinglish words.
 const _keywords = <String, List<String>>{
@@ -24,38 +23,15 @@ String? parseOccasion(String q) {
   return null;
 }
 
-/// Optional LLM that only rephrases the reply; the outfit itself always comes from the local engine.
-abstract class AiProvider {
-  Future<String> phrase(String question, String occasion, List<String> items, String why);
-}
-
-class ClaudeProvider implements AiProvider {
-  final String key;
-  ClaudeProvider(this.key);
-  @override
-  Future<String> phrase(String question, String occasion, List<String> items, String why) async {
-    final r = await http.post(
-      Uri.parse('https://api.anthropic.com/v1/messages'),
-      headers: {'x-api-key': key, 'anthropic-version': '2023-06-01', 'content-type': 'application/json'},
-      body: jsonEncode({
-        'model': 'claude-haiku-5-5', 'max_tokens': 200,
-        'system': 'You are a warm, concise personal stylist for Krishna. Reply in 2 short sentences, max 40 words. Use only the items given.',
-        'messages': [{'role': 'user', 'content': 'Question: $question\nOccasion: $occasion\nOutfit: ${items.join(', ')}\nReason: $why'}],
-      }),
-    ).timeout(const Duration(seconds: 15));
-    if (r.statusCode != 200) throw Exception('AI ${r.statusCode}');
-    return (jsonDecode(r.body)['content'][0]['text'] as String).trim();
-  }
-}
-
 const _storage = FlutterSecureStorage();
 Future<String?> readAiKey() async {
-  try { return await _storage.read(key: 'ai_key'); } catch (_) { return null; }
+  try { return await _storage.read(key: 'gemini_key'); } catch (_) { return null; }
 }
-Future<void> writeAiKey(String? k) => k == null || k.isEmpty ? _storage.delete(key: 'ai_key') : _storage.write(key: 'ai_key', value: k);
+Future<void> writeAiKey(String? k) => k == null || k.isEmpty ? _storage.delete(key: 'gemini_key') : _storage.write(key: 'gemini_key', value: k);
 
-/// null = no key set, use the rule-based reply.
-final aiProvider = FutureProvider<AiProvider?>((_) async {
-  final k = await readAiKey();
-  return k == null || k.isEmpty ? null : ClaudeProvider(k);
+/// Key saved on the phone (Settings) wins over the build-time GEMINI_API_KEY; null = on-device mode.
+final geminiProvider = FutureProvider<Gemini?>((_) async {
+  final saved = await readAiKey();
+  final k = saved != null && saved.isNotEmpty ? saved : geminiEnvKey;
+  return k.isEmpty ? null : Gemini(k);
 });

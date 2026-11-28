@@ -3,6 +3,8 @@ import 'package:path/path.dart' as p;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:sqflite/sqflite.dart';
 import '../engine/outfit_engine.dart';
+import '../services/ai.dart';
+import '../services/gemini.dart';
 import '../services/weather.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'demo.dart';
@@ -241,26 +243,74 @@ class Today {
   final Outfit? outfit;
   final String? message;
   final Request request;
-  const Today(this.outfit, this.message, this.request);
+  final bool ai, loading;
+  final String? note;
+  const Today(this.outfit, this.message, this.request, {this.ai = false, this.loading = false, this.note});
 }
 
+/// Today's Look: instant on-device pick, then upgraded by Gemini (when a key is set) using the real wardrobe + weather.
 class TodayNotifier extends Notifier<Today> {
   LookSession? _s;
+  static final _cache = <String, (List<int>, String)>{}; // one Gemini call per day/wardrobe/weather, not per rebuild
+  final _shown = <Set<int>>[];
+  int _gen = 0;
+  List<Item> _w = [];
+  Weather _wx = Weather.fallback;
+  Gemini? _gem;
+
   @override
   Today build() {
-    final w = ref.watch(wardrobeProvider).value ?? [];
-    final wx = ref.watch(weatherProvider).value ?? Weather.fallback;
+    _w = ref.watch(wardrobeProvider).value ?? [];
+    _wx = ref.watch(weatherProvider).value ?? Weather.fallback;
+    _gem = ref.watch(geminiProvider).value;
     final prof = ref.watch(profileProvider).value;
     final now = DateTime.now();
-    final r = Request(now.weekday >= 6 ? 'Casual Outing' : 'Office', style: styleTag(prof?.style ?? 'Smart Casual'), temp: wx.temp, date: now);
-    final miss = missingFor(w);
+    final r = Request(now.weekday >= 6 ? 'Casual Outing' : 'Office', style: styleTag(prof?.style ?? 'Smart Casual'), temp: _wx.temp, date: now);
+    final miss = missingFor(_w);
+    _gen++;
+    _shown.clear();
     if (miss != null) return Today(null, miss, r);
     final e = OutfitEngine();
-    _s = LookSession(e, e.rank(w, r));
-    return Today(_s!.first(), null, r);
+    _s = LookSession(e, e.rank(_w, r));
+    final local = _s!.first();
+    if (_gem == null) return Today(local, null, r);
+    final key = '${now.year}-${now.month}-${now.day}|${r.occasion}|${r.style}|${_wx.temp.round()}|${[for (final i in _w) if (!i.hidden) i.id].join(',')}';
+    final hit = _cache[key];
+    if (hit != null) {
+      try {
+        final o = parseLook({'itemIds': hit.$1, 'why': hit.$2, 'occasion': r.occasion}, _w, r).outfit;
+        _shown.add(_ids(o));
+        return Today(o, null, r, ai: true);
+      } catch (_) {/* items changed: ask again */}
+    }
+    final gen = _gen;
+    Future(() => _fetch(r, gen, key));
+    return Today(local, null, r, loading: true);
+  }
+
+  Set<int> _ids(Outfit o) => {for (final i in o.items) ?i.id};
+
+  Future<void> _fetch(Request r, int gen, String? cacheKey) async {
+    try {
+      final look = await _gem!.suggest(_w, r, _wx, avoid: [..._shown]);
+      if (gen != _gen) return;
+      if (cacheKey != null) _cache[cacheKey] = ([for (final i in look.outfit.items) i.id!], look.outfit.why);
+      _shown.add(_ids(look.outfit));
+      state = Today(look.outfit, null, r, ai: true);
+    } catch (_) {
+      if (gen != _gen) return;
+      final o = cacheKey == null ? (_s?.next() ?? state.outfit) : state.outfit; // "Try another" still moves on
+      state = Today(o, null, r, note: 'Gemini unavailable — showing the on-device pick');
+    }
   }
 
   void another() {
+    if (_gem != null && state.outfit != null) {
+      final gen = ++_gen;
+      state = Today(state.outfit, null, state.request, ai: state.ai, loading: true);
+      _fetch(state.request, gen, null);
+      return;
+    }
     final o = _s?.next();
     if (o != null) state = Today(o, null, state.request);
   }

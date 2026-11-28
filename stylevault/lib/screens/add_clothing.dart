@@ -6,6 +6,8 @@ import 'package:path/path.dart' as p;
 import 'package:path_provider/path_provider.dart';
 import '../data/db.dart';
 import '../data/demo.dart';
+import '../services/ai.dart';
+import '../services/gemini.dart';
 import '../services/vision.dart';
 import '../theme.dart';
 import '../widgets/common.dart';
@@ -26,8 +28,10 @@ class _AddClothingScreenState extends ConsumerState<AddClothingScreen> with Sing
   bool analysing = false;
   Cat cat = Cat.top;
   Color color = const Color(0xFF808080);
-  final type = TextEditingController(), colour = TextEditingController();
+  final type = TextEditingController(), colour = TextEditingController(), name = TextEditingController();
   String style = 'Casual';
+  List<String> occasions = [];
+  String? detectedBy;
 
   @override
   void initState() {
@@ -36,13 +40,14 @@ class _AddClothingScreenState extends ConsumerState<AddClothingScreen> with Sing
     if (e != null) {
       path = e.imagePath; cat = e.cat; color = e.color; type.text = e.subType; colour.text = e.colorName;
       style = e.styles.isEmpty ? 'Casual' : e.styles.first;
+      name.text = e.name; occasions = [...e.occasions];
     } else if (widget.source != null) {
       WidgetsBinding.instance.addPostFrameCallback((_) => pick(widget.source!));
     }
   }
 
   @override
-  void dispose() { ctl.dispose(); type.dispose(); colour.dispose(); super.dispose(); }
+  void dispose() { ctl.dispose(); type.dispose(); colour.dispose(); name.dispose(); super.dispose(); }
 
   Future<void> pick(ImageSource src) async {
     final messenger = ScaffoldMessenger.of(context);
@@ -53,14 +58,28 @@ class _AddClothingScreenState extends ConsumerState<AddClothingScreen> with Sing
       final saved = await File(x.path).copy(p.join(dir.path, '${DateTime.now().millisecondsSinceEpoch}.jpg'));
       setState(() { path = saved.path; analysing = true; });
       ctl.repeat();
-      final r = await Future.wait([dominantColor(saved.path), mlLabels(saved.path)]);
-      final c = r[0] as Color, guess = guessFromLabels(r[1] as List<String>);
+      final gem = await ref.read(geminiProvider.future);
+      final results = await Future.wait<Object?>([
+        dominantColor(saved.path),
+        mlLabels(saved.path),
+        if (gem != null) gem.detect(await saved.readAsBytes()).then<Object?>((d) => d, onError: (Object e) => e),
+      ]);
+      final c = results[0] as Color, guess = guessFromLabels(results[1] as List<String>);
+      final g = results.length > 2 ? results[2] : null;
       if (!mounted) return;
       ctl.stop();
       setState(() {
-        analysing = false; color = c; colour.text = colorName(c);
+        analysing = false; color = c; colour.text = colorName(c); detectedBy = 'on-device';
         if (guess != null) { cat = guess.$1; type.text = guess.$2; }
+        if (g is Detection) {
+          detectedBy = 'Gemini'; cat = g.cat; style = g.style; occasions = g.occasions;
+          if (g.subType.isNotEmpty) type.text = g.subType;
+          if (g.colorName.isNotEmpty) colour.text = g.colorName;
+          if (g.color != null) color = g.color!;
+          name.text = g.name;
+        }
       });
+      if (g != null && g is! Detection) messenger.showSnackBar(SnackBar(content: Text('Gemini unavailable, used on-device detection ($g)')));
     } catch (e) {
       ctl.stop();
       if (mounted) setState(() => analysing = false);
@@ -71,12 +90,13 @@ class _AddClothingScreenState extends ConsumerState<AddClothingScreen> with Sing
   Future<void> save() async {
     final n = ref.read(wardrobeProvider.notifier);
     final t = type.text.trim(), cn = colour.text.trim();
-    final name = '$cn $t'.trim().isEmpty ? 'New item' : '$cn $t'.trim();
+    final auto = '$cn $t'.trim().isEmpty ? 'New item' : '$cn $t'.trim();
+    final nm = name.text.trim().isEmpty ? auto : name.text.trim();
     final e = widget.editing;
     if (e != null) {
-      await n.save(e.copyWith(name: name, cat: cat, color: color, colorName: cn, subType: t, styles: [style]));
+      await n.save(e.copyWith(name: nm, cat: cat, color: color, colorName: cn, subType: t, styles: [style], occasions: occasions));
     } else {
-      await n.add(Item(name, cn, cat, color, catIcon[cat]!, imagePath: path, subType: t, styles: [style]));
+      await n.add(Item(nm, cn, cat, color, catIcon[cat]!, imagePath: path, subType: t, styles: [style], occasions: occasions));
     }
     if (mounted) Navigator.pop(context);
   }
@@ -126,7 +146,9 @@ class _AddClothingScreenState extends ConsumerState<AddClothingScreen> with Sing
           Container(
             padding: const EdgeInsets.all(14), decoration: cardDeco(context),
             child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-              const Text('AI Recognized ✓ — edit anything', style: TextStyle(color: C.primary, fontWeight: FontWeight.w700)),
+              Text(detectedBy == null ? 'Edit anything' : 'Detected ${detectedBy == 'Gemini' ? 'by Gemini' : 'on-device'} ✓ — edit anything', style: const TextStyle(color: C.primary, fontWeight: FontWeight.w700)),
+              const SizedBox(height: 10),
+              TextField(controller: name, decoration: const InputDecoration(labelText: 'Name (e.g. Olive Linen Shirt)')),
               const SizedBox(height: 10),
               Wrap(spacing: 8, runSpacing: 8, children: [for (final c in Cat.values) Pill(c.name, selected: cat == c, onTap: () => setState(() => cat = c))]),
               const SizedBox(height: 10),
@@ -137,6 +159,13 @@ class _AddClothingScreenState extends ConsumerState<AddClothingScreen> with Sing
               ]),
               const SizedBox(height: 10),
               Wrap(spacing: 8, runSpacing: 8, children: [for (final s in styleOpts) Pill(s, selected: style == s, onTap: () => setState(() => style = s))]),
+              const SizedBox(height: 14),
+              const Text('Occasions', style: TextStyle(fontWeight: FontWeight.w600)),
+              const SizedBox(height: 6),
+              Wrap(spacing: 8, runSpacing: 8, children: [
+                for (final o in knownOccasions)
+                  FilterChip(label: Text(o), selected: occasions.contains(o), onSelected: (v) => setState(() => v ? occasions.add(o) : occasions.remove(o))),
+              ]),
             ]),
           ),
         ],

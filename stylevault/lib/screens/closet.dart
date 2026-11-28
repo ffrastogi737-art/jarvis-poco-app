@@ -149,13 +149,10 @@ class _MyClosetState extends ConsumerState<_MyCloset> {
       const SizedBox(height: 20),
       Text('Explore by Collection', style: heading(28, w: FontWeight.w500)),
       const SizedBox(height: 14),
-      SizedBox(
-        height: 168,
-        child: ListView(scrollDirection: Axis.horizontal, children: [
+      _bleed(168, [
           _collectionCard('New', null, all, onTap: () => (context.findAncestorStateOfType<_ClosetScreenState>())?.addSheet()),
           for (final c in _collections) _collectionCard(c, c, all.where((i) => _bucket(i) == c).toList(), onTap: () => setState(() => collection = collection == c ? null : c)),
         ]),
-      ),
       const SizedBox(height: 22),
       Text('Inside Your Closet', style: heading(28, w: FontWeight.w500)),
       const SizedBox(height: 12),
@@ -167,9 +164,7 @@ class _MyClosetState extends ConsumerState<_MyCloset> {
         IconButton(tooltip: 'Favourites only', onPressed: () => setState(() => favOnly = !favOnly), icon: Icon(favOnly ? Icons.favorite : Icons.favorite_border, color: favOnly ? Colors.redAccent : null)),
       ]),
       const SizedBox(height: 12),
-      SizedBox(
-        height: 46,
-        child: ListView(scrollDirection: Axis.horizontal, children: [
+      _bleed(46, [
           for (final c in cats)
             GestureDetector(
               onTap: () => setState(() => filter = c.$1),
@@ -186,7 +181,6 @@ class _MyClosetState extends ConsumerState<_MyCloset> {
               ),
             ),
         ]),
-      ),
       if (collection != null)
         Padding(padding: const EdgeInsets.only(top: 10), child: Align(alignment: Alignment.centerLeft, child: InputChip(label: Text(collection!), onDeleted: () => setState(() => collection = null)))),
       const SizedBox(height: 14),
@@ -354,13 +348,17 @@ class _StylingState extends ConsumerState<_Styling> {
           else ...[
             Wrap(spacing: 6, runSpacing: 6, children: [
               Container(padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5), decoration: BoxDecoration(color: C.primary, borderRadius: BorderRadius.circular(20)), child: Row(mainAxisSize: MainAxisSize.min, children: [const Icon(Icons.auto_awesome, size: 13, color: Colors.white), const SizedBox(width: 4), Text(today.request.occasion, style: const TextStyle(color: Colors.white, fontSize: 12, fontWeight: FontWeight.w600))])),
-              for (final t in o.tags.take(2)) Tag(t),
+              if (today.ai) const Tag('Gemini'),
+              for (final t in o.tags.take(today.ai ? 1 : 2)) Tag(t),
             ]),
+            if (today.loading) const Padding(padding: EdgeInsets.only(top: 8), child: Row(children: [SizedBox(width: 14, height: 14, child: CircularProgressIndicator(strokeWidth: 2)), SizedBox(width: 8), Text('Gemini is styling your wardrobe…', style: TextStyle(color: C.grey, fontSize: 12))])),
+            if (today.note != null) Padding(padding: const EdgeInsets.only(top: 8), child: Text(today.note!, style: const TextStyle(color: C.grey, fontSize: 12))),
+            if (today.ai) Padding(padding: const EdgeInsets.only(top: 8), child: Text(o.why, maxLines: 3, overflow: TextOverflow.ellipsis, style: const TextStyle(color: C.grey, fontSize: 13, height: 1.35))),
             const SizedBox(height: 14),
             ItemRow(o.items, size: 76),
             const SizedBox(height: 16),
             Row(children: [
-              Expanded(child: Pill('Try another', icon: Icons.refresh, height: 50, onTap: () { ref.read(todayProvider.notifier).another(); setState(() { savedId = null; worn = false; }); })),
+              Expanded(child: Pill('Try another', icon: Icons.refresh, height: 50, onTap: today.loading ? null : () { ref.read(todayProvider.notifier).another(); setState(() { savedId = null; worn = false; }); })),
               const SizedBox(width: 10),
               Expanded(child: PrimaryButton(worn ? 'Worn ✓' : 'I wore this', sparkle: false, onTap: worn ? null : () async {
                 await ref.read(looksProvider.notifier).wear(o, today.request);
@@ -373,9 +371,7 @@ class _StylingState extends ConsumerState<_Styling> {
       const SizedBox(height: 22),
       Text('Style by Occasion', style: heading(28, w: FontWeight.w500)),
       const SizedBox(height: 12),
-      SizedBox(
-        height: 132,
-        child: ListView(scrollDirection: Axis.horizontal, children: [
+      _bleed(132, [
           for (final oc in occasions)
             GestureDetector(
               onTap: () => go(context, ResultScreen(request: makeRequest(ref, oc.$1))),
@@ -390,7 +386,6 @@ class _StylingState extends ConsumerState<_Styling> {
               ),
             ),
         ]),
-      ),
       const SizedBox(height: 22),
       PrimaryButton('Create an Outfit', onTap: () => go(context, const GeneratorScreen())),
       const SizedBox(height: 12),
@@ -402,3 +397,13 @@ class _StylingState extends ConsumerState<_Styling> {
     ]);
   }
 }
+
+/// Horizontal list that scrolls edge-to-edge past the page's 16px padding, so cards slide off the
+/// screen edge instead of looking clipped at the margin.
+Widget _bleed(double h, List<Widget> children) => SizedBox(
+      height: h,
+      child: LayoutBuilder(builder: (_, c) => OverflowBox(
+            minWidth: c.maxWidth + 32, maxWidth: c.maxWidth + 32,
+            child: ListView(scrollDirection: Axis.horizontal, padding: const EdgeInsets.symmetric(horizontal: 16), children: children),
+          )),
+    );

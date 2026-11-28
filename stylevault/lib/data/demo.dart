@@ -17,11 +17,11 @@ class Item {
       this.sleeve = '', this.isDemo = false, this.formality = 3, this.timesWorn = 0,
       this.styles = const ['Casual'], this.occasions = const [], this.seasons = const ['all'], this.lastWorn, this.hidden = false});
 
-  Item copyWith({String? name, String? colorName, String? subType, Cat? cat, Color? color, bool? fav, List<String>? styles, String? sleeve, int? timesWorn, DateTime? lastWorn, bool? hidden}) =>
+  Item copyWith({String? name, String? colorName, String? subType, Cat? cat, Color? color, bool? fav, List<String>? styles, String? sleeve, int? timesWorn, DateTime? lastWorn, bool? hidden, List<String>? occasions}) =>
       Item(name ?? this.name, colorName ?? this.colorName, cat ?? this.cat, color ?? this.color, catIcon[cat ?? this.cat]!,
           fav: fav ?? this.fav, id: id, imagePath: imagePath, subType: subType ?? this.subType, pattern: pattern,
           sleeve: sleeve ?? this.sleeve, isDemo: isDemo, formality: formality, timesWorn: timesWorn ?? this.timesWorn,
-          styles: styles ?? this.styles, occasions: occasions, seasons: seasons, lastWorn: lastWorn ?? this.lastWorn, hidden: hidden ?? this.hidden);
+          styles: styles ?? this.styles, occasions: occasions ?? this.occasions, seasons: seasons, lastWorn: lastWorn ?? this.lastWorn, hidden: hidden ?? this.hidden);
 }
 
 const catIcon = {

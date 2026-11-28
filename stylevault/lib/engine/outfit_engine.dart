@@ -145,6 +145,15 @@ class OutfitEngine {
     return Outfit([...core, ...acc], score, why, tags);
   }
 
+  /// Scores a given set of items (e.g. chosen by Gemini) with the same rules; [why] replaces the template text.
+  Outfit evaluate(List<Item> items, Request r, {String? why}) {
+    Item one(Cat c) => items.firstWhere((i) => i.cat == c);
+    final outer = items.where((i) => i.cat == Cat.outer).firstOrNull;
+    final (lo, hi) = occasionRange[r.occasion] ?? (1, 4);
+    final o = _score(one(Cat.top), one(Cat.bottom), one(Cat.shoes), outer, items.where((i) => i.cat == Cat.accessory).toList(), r, lo, hi);
+    return why == null ? o : Outfit(o.items, o.score, why, o.tags);
+  }
+
   /// Random pick from the top 5, weighted by score.
   Outfit? pick(List<Outfit> ranked) {
     if (ranked.isEmpty) return null;

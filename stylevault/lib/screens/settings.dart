@@ -8,6 +8,7 @@ import 'package:share_plus/share_plus.dart';
 import '../data/db.dart';
 import '../services/ai.dart';
 import '../services/backup.dart';
+import '../services/gemini.dart';
 import '../theme.dart';
 import '../widgets/common.dart';
 
@@ -64,17 +65,19 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
   Widget build(BuildContext context) => Scaffold(
         appBar: AppBar(title: Text('Settings', style: heading(22))),
         body: ListView(padding: const EdgeInsets.all(16), children: [
-          Text('AI Stylist (optional)', style: heading(18)),
+          Text('Gemini AI', style: heading(18)),
           const SizedBox(height: 4),
-          const Text('Works without a key. Add your own Claude API key to get more natural chat replies (billed to your account). Stored encrypted on this phone.', style: TextStyle(color: C.grey, fontSize: 12)),
+          Text(hasKey ? 'Using the Gemini key saved on this phone.' : geminiEnvKey.isNotEmpty ? 'Using the Gemini key built into this APK (GEMINI_API_KEY).' : 'No Gemini key: photo tagging and outfits run on-device.', style: const TextStyle(color: C.primary, fontSize: 12, fontWeight: FontWeight.w600)),
+          const SizedBox(height: 4),
+          const Text('Gemini tags new photos and builds Today\'s Look and chat outfits from your own wardrobe. A key saved here overrides the built-in one and is stored encrypted on this phone.', style: TextStyle(color: C.grey, fontSize: 12)),
           const SizedBox(height: 8),
-          TextField(controller: key, obscureText: true, decoration: InputDecoration(labelText: hasKey ? 'Key saved — enter a new one to replace' : 'Claude API key')),
+          TextField(controller: key, obscureText: true, decoration: InputDecoration(labelText: hasKey ? 'Key saved — enter a new one to replace' : 'Gemini API key')),
           const SizedBox(height: 8),
           Row(children: [
             Expanded(child: Pill('Save key', icon: Icons.lock_outline, onTap: () => run('Could not save', () async {
                   if (key.text.trim().isEmpty) return;
                   await writeAiKey(key.text.trim());
-                  ref.invalidate(aiProvider);
+                  ref.invalidate(geminiProvider);
                   key.clear();
                   setState(() => hasKey = true);
                   say('Key saved');
@@ -82,7 +85,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
             const SizedBox(width: 8),
             Expanded(child: Pill('Remove key', onTap: () => run('Could not remove', () async {
                   await writeAiKey(null);
-                  ref.invalidate(aiProvider);
+                  ref.invalidate(geminiProvider);
                   setState(() => hasKey = false);
                 }))),
           ]),

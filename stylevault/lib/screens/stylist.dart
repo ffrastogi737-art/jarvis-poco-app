@@ -3,6 +3,7 @@ import 'package:material_ui/material_ui.dart';
 import '../data/db.dart';
 import '../engine/outfit_engine.dart';
 import '../services/ai.dart';
+import '../services/weather.dart';
 import '../theme.dart';
 import '../widgets/common.dart';
 
@@ -10,7 +11,8 @@ class ChatMsg {
   final bool user;
   final String text;
   final Outfit? outfit;
-  const ChatMsg(this.user, this.text, [this.outfit]);
+  final bool ai;
+  const ChatMsg(this.user, this.text, [this.outfit, this.ai = false]);
 }
 
 class ChatNotifier extends Notifier<List<ChatMsg>> {
@@ -22,16 +24,23 @@ class ChatNotifier extends Notifier<List<ChatMsg>> {
     if (q.isEmpty) return;
     state = [...state, ChatMsg(true, q)];
     final occ = parseOccasion(q), w = ref.read(wardrobeProvider).value ?? [], miss = missingFor(w);
-    if (occ == null) { state = [...state, const ChatMsg(false, 'Tell me the occasion — party, office, wedding, date, college, festival, travel or a casual outing.')]; return; }
     if (miss != null) { state = [...state, ChatMsg(false, miss)]; return; }
+    String? note;
+    final gem = await ref.read(geminiProvider.future);
+    if (gem != null) {
+      try {
+        final wx = ref.read(weatherProvider).value ?? Weather.fallback;
+        final look = await gem.suggest(w, makeRequest(r, occ ?? 'Casual Outing'), wx, question: q);
+        state = [...state, ChatMsg(false, look.reply, look.outfit, true)];
+        return;
+      } catch (e) {
+        note = 'Gemini could not answer just now, so this one is from the on-device stylist.';
+      }
+    }
+    if (occ == null) { state = [...state, ChatMsg(false, '${note == null ? '' : '$note '}Tell me the occasion — party, office, wedding, date, college, festival, travel or a casual outing.')]; return; }
     final e = OutfitEngine(), o = e.pick(e.rank(w, makeRequest(r, occ)));
     if (o == null) { state = [...state, const ChatMsg(false, 'I could not build an outfit for that yet.')]; return; }
-    var text = "Here's a stylish $occ look from your wardrobe. ${o.why}";
-    try {
-      final ai = await ref.read(aiProvider.future);
-      if (ai != null) text = await ai.phrase(q, occ, o.items.map((i) => i.name).toList(), o.why);
-    } catch (_) {/* no key / offline: keep the rule-based text */}
-    state = [...state, ChatMsg(false, text, o)];
+    state = [...state, ChatMsg(false, "${note == null ? '' : '$note '}Here's a stylish $occ look from your wardrobe. ${o.why}", o)];
   }
 }
 
@@ -89,7 +98,7 @@ class _StylistScreenState extends ConsumerState<StylistScreen> {
                   child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                     ItemRow(m.outfit!.items, size: 64),
                     const SizedBox(height: 10),
-                    Wrap(spacing: 8, runSpacing: 6, children: [const Tag('From My Wardrobe'), for (final t in m.outfit!.tags.take(3)) Tag(t)]),
+                    Wrap(spacing: 8, runSpacing: 6, children: [const Tag('From My Wardrobe'), if (m.ai) const Tag('Gemini'), for (final t in m.outfit!.tags.take(3)) Tag(t)]),
                   ]),
                 ),
             ],

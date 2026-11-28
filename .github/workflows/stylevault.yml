@@ -20,7 +20,11 @@ jobs:
       - run: flutter pub get
       - run: flutter analyze
       - run: flutter test
-      - run: flutter build apk --release
+      # Add the key under repo Settings → Secrets and variables → Actions → GEMINI_API_KEY.
+      # Without it the APK still builds and runs in on-device mode.
+      - run: flutter build apk --release --dart-define=GEMINI_API_KEY="$GEMINI_API_KEY"
+        env:
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
       - uses: actions/upload-artifact@v4
         with:
           name: stylevault-apk

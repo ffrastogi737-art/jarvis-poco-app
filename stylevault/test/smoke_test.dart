@@ -56,7 +56,7 @@ void main() {
     t.view.physicalSize = const Size(1080, 4000);
     t.view.devicePixelRatio = 3;
     addTearDown(t.view.reset);
-    await t.pumpWidget(ProviderScope(overrides: [wardrobeProvider.overrideWith(_Fake.new), looksProvider.overrideWith(_FakeLooks.new), profileProvider.overrideWith(_FakeProfile.new), planProvider.overrideWith(_FakePlan.new), weatherProvider.overrideWith((_) async => Weather.fallback), aiProvider.overrideWith((_) async => null)], child: const StyleVaultApp()));
+    await t.pumpWidget(ProviderScope(overrides: [wardrobeProvider.overrideWith(_Fake.new), looksProvider.overrideWith(_FakeLooks.new), profileProvider.overrideWith(_FakeProfile.new), planProvider.overrideWith(_FakePlan.new), weatherProvider.overrideWith((_) async => Weather.fallback), geminiProvider.overrideWith((_) async => null)], child: const StyleVaultApp()));
     Future<void> open(String label, {bool back = true}) async {
       await t.tap(find.text(label).first);
       await t.pump();
