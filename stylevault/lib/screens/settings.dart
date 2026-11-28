@@ -89,6 +89,12 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                   setState(() => hasKey = false);
                 }))),
           ]),
+          const SizedBox(height: 8),
+          Pill('Test Gemini', icon: Icons.wifi_tethering, onTap: () async {
+            final g = await ref.read(geminiProvider.future);
+            if (g == null) { say('No Gemini key set — paste one above or build with GEMINI_API_KEY.'); return; }
+            try { await g.ping(); say('Gemini works ✓ (model $geminiModel)'); } catch (e) { say('$e'); }
+          }),
           const SizedBox(height: 24),
           Text('Your data', style: heading(18)),
           const SizedBox(height: 8),

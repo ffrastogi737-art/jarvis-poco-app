@@ -278,7 +278,7 @@ class TodayNotifier extends Notifier<Today> {
     final hit = _cache[key];
     if (hit != null) {
       try {
-        final o = parseLook({'itemIds': hit.$1, 'why': hit.$2, 'occasion': r.occasion}, _w, r).outfit;
+        final o = parseLook({'itemIds': hit.$1, 'why': hit.$2, 'occasion': r.occasion}, _w, r).outfit!;
         _shown.add(_ids(o));
         return Today(o, null, r, ai: true);
       } catch (_) {/* items changed: ask again */}
@@ -294,13 +294,14 @@ class TodayNotifier extends Notifier<Today> {
     try {
       final look = await _gem!.suggest(_w, r, _wx, avoid: [..._shown]);
       if (gen != _gen) return;
-      if (cacheKey != null) _cache[cacheKey] = ([for (final i in look.outfit.items) i.id!], look.outfit.why);
-      _shown.add(_ids(look.outfit));
-      state = Today(look.outfit, null, r, ai: true);
-    } catch (_) {
+      final o = look.outfit!; // no question asked, so parseLook always returns an outfit
+      if (cacheKey != null) _cache[cacheKey] = ([for (final i in o.items) i.id!], o.why);
+      _shown.add(_ids(o));
+      state = Today(o, null, r, ai: true);
+    } catch (e) {
       if (gen != _gen) return;
       final o = cacheKey == null ? (_s?.next() ?? state.outfit) : state.outfit; // "Try another" still moves on
-      state = Today(o, null, r, note: 'Gemini unavailable — showing the on-device pick');
+      state = Today(o, null, r, note: '$e — showing the on-device pick');
     }
   }
 

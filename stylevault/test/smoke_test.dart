@@ -110,6 +110,11 @@ void main() {
       await open(tab, back: false);
     }
     await open('AI Stylist', back: false);
+    await t.enterText(find.byType(TextField), 'hi');
+    await t.tap(find.byIcon(Icons.arrow_forward));
+    await t.pump();
+    await t.pump(const Duration(milliseconds: 600));
+    expect(find.textContaining('Hi Krishna! 👋'), findsOneWidget);
     await t.enterText(find.byType(TextField), 'what should I wear for a birthday party?');
     await t.tap(find.byIcon(Icons.arrow_forward));
     await t.pump();

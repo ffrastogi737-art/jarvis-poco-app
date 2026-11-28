@@ -12,7 +12,8 @@ class ChatMsg {
   final String text;
   final Outfit? outfit;
   final bool ai;
-  const ChatMsg(this.user, this.text, [this.outfit, this.ai = false]);
+  final String? note; // small grey line, e.g. why Gemini was not used
+  const ChatMsg(this.user, this.text, [this.outfit, this.ai = false, this.note]);
 }
 
 class ChatNotifier extends Notifier<List<ChatMsg>> {
@@ -22,25 +23,30 @@ class ChatNotifier extends Notifier<List<ChatMsg>> {
   Future<void> send(WidgetRef r, String q) async {
     q = q.trim();
     if (q.isEmpty) return;
+    final history = [for (final m in state.skip(1).toList().reversed.take(6).toList().reversed) '${m.user ? 'Krishna' : 'Stylist'}: ${m.text}'];
     state = [...state, ChatMsg(true, q)];
     final occ = parseOccasion(q), w = ref.read(wardrobeProvider).value ?? [], miss = missingFor(w);
-    if (miss != null) { state = [...state, ChatMsg(false, miss)]; return; }
     String? note;
     final gem = await ref.read(geminiProvider.future);
     if (gem != null) {
       try {
         final wx = ref.read(weatherProvider).value ?? Weather.fallback;
-        final look = await gem.suggest(w, makeRequest(r, occ ?? 'Casual Outing'), wx, question: q);
+        final look = await gem.suggest(w, makeRequest(r, occ ?? 'Casual Outing'), wx, question: q, history: history);
         state = [...state, ChatMsg(false, look.reply, look.outfit, true)];
         return;
       } catch (e) {
-        note = 'Gemini could not answer just now, so this one is from the on-device stylist.';
+        note = '$e — answered on-device instead.';
       }
     }
-    if (occ == null) { state = [...state, ChatMsg(false, '${note == null ? '' : '$note '}Tell me the occasion — party, office, wedding, date, college, festival, travel or a casual outing.')]; return; }
+    if (RegExp(r'^\s*(hi+|hello|hey+|namaste|hii+|yo|good (morning|evening|afternoon))\b', caseSensitive: false).hasMatch(q) && occ == null) {
+      state = [...state, ChatMsg(false, "Hi Krishna! 👋 Tell me where you're headed — office, a party, a date, a wedding — and I'll pick an outfit from your closet.", null, false, note)];
+      return;
+    }
+    if (miss != null) { state = [...state, ChatMsg(false, miss, null, false, note)]; return; }
+    if (occ == null) { state = [...state, ChatMsg(false, 'Tell me the occasion — party, office, wedding, date, college, festival, travel or a casual outing.', null, false, note)]; return; }
     final e = OutfitEngine(), o = e.pick(e.rank(w, makeRequest(r, occ)));
-    if (o == null) { state = [...state, const ChatMsg(false, 'I could not build an outfit for that yet.')]; return; }
-    state = [...state, ChatMsg(false, "${note == null ? '' : '$note '}Here's a stylish $occ look from your wardrobe. ${o.why}", o)];
+    if (o == null) { state = [...state, ChatMsg(false, 'I could not build an outfit for that yet.', null, false, note)]; return; }
+    state = [...state, ChatMsg(false, "Here's a stylish $occ look from your wardrobe. ${o.why}", o, false, note)];
   }
 }
 
@@ -91,7 +97,8 @@ class _StylistScreenState extends ConsumerState<StylistScreen> {
             if (m.user)
               Align(alignment: Alignment.centerRight, child: Container(margin: const EdgeInsets.only(bottom: 14), padding: const EdgeInsets.all(12), decoration: BoxDecoration(color: C.primary, borderRadius: BorderRadius.circular(18)), child: Text(m.text, style: const TextStyle(color: Colors.white))))
             else ...[
-              Padding(padding: const EdgeInsets.only(bottom: 10), child: Text(m.text)),
+              Padding(padding: EdgeInsets.only(bottom: m.note == null ? 10 : 4), child: Text(m.text)),
+              if (m.note != null) Padding(padding: const EdgeInsets.only(bottom: 10), child: Text(m.note!, style: const TextStyle(color: C.grey, fontSize: 11.5))),
               if (m.outfit != null)
                 Container(
                   margin: const EdgeInsets.only(bottom: 14), padding: const EdgeInsets.all(12), decoration: cardDeco(context),

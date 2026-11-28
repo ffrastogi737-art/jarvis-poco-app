@@ -21,9 +21,27 @@ class Detection {
 }
 
 class GeminiLook {
-  final Outfit outfit;
+  final Outfit? outfit; // null = a chat reply that needs no outfit (greeting, general question)
   final String occasion, reply;
   const GeminiLook(this.outfit, this.occasion, this.reply);
+}
+
+/// Readable reason for a failed call, shown to the user.
+class GeminiException implements Exception {
+  final String message;
+  const GeminiException(this.message);
+  @override
+  String toString() => message;
+}
+
+String explainGeminiError(int code, String body) {
+  if (body.contains('API_KEY_INVALID') || body.contains('API key not valid')) return 'Gemini: the API key is not valid';
+  return switch (code) {
+    404 => 'Gemini: model "$geminiModel" not found for this key',
+    429 => 'Gemini: free quota used up or too many requests, try again later',
+    403 => 'Gemini: this key is not allowed to use the Gemini API',
+    _ => 'Gemini error $code',
+  };
 }
 
 /// Strips ```json fences some models add even in JSON mode.
@@ -48,9 +66,11 @@ Detection parseDetection(Map<String, dynamic> j) {
 }
 
 /// Turns a stylist answer into an outfit made ONLY of the user's visible items, or throws.
-GeminiLook parseLook(Map<String, dynamic> j, List<Item> wardrobe, Request r) {
+GeminiLook parseLook(Map<String, dynamic> j, List<Item> wardrobe, Request r, {bool allowTextOnly = false}) {
   final byId = {for (final i in wardrobe.where((i) => !i.hidden && i.id != null)) i.id!: i};
   final ids = [for (final v in (j['itemIds'] as List? ?? [])) int.tryParse('$v')];
+  final text = '${j['reply'] ?? ''}'.trim();
+  if (ids.isEmpty && allowTextOnly && text.isNotEmpty) return GeminiLook(null, r.occasion, text);
   if (ids.isEmpty || ids.any((id) => id == null || !byId.containsKey(id)) || ids.toSet().length != ids.length) {
     throw FormatException('Answer used items that are not in your wardrobe: $ids');
   }
@@ -87,11 +107,8 @@ class Gemini {
         'contents': [{'role': 'user', 'parts': parts}],
         'generationConfig': {'responseMimeType': 'application/json', 'temperature': .6},
       }),
-    ).timeout(const Duration(seconds: 40));
-    if (r.statusCode != 200) {
-      final msg = r.body.length > 160 ? r.body.substring(0, 160) : r.body;
-      throw Exception('Gemini error ${r.statusCode}: $msg');
-    }
+    ).timeout(const Duration(seconds: 40), onTimeout: () => throw const GeminiException('Gemini took too long to answer (check internet)'));
+    if (r.statusCode != 200) throw GeminiException(explainGeminiError(r.statusCode, r.body));
     final parts0 = (jsonDecode(r.body)['candidates'] as List).first['content']['parts'] as List;
     return decodeJsonText(parts0.map((p) => p['text'] ?? '').join());
   }
@@ -105,12 +122,17 @@ class Gemini {
             '"occasions": the suitable ones from ${jsonEncode(knownOccasions)}, "style": one of ${jsonEncode(knownStyles)}}'},
       ]));
 
-  /// Outfit from the user's own wardrobe for the request; [question] is the chat message, if any.
-  Future<GeminiLook> suggest(List<Item> wardrobe, Request r, Weather wx, {String? question, List<Set<int>> avoid = const []}) async {
+  /// Tiny request used by Settings → Test Gemini.
+  Future<void> ping() async => await _ask([{'text': 'Reply with JSON only: {"ok": true}'}]);
+
+  /// Outfit from the user's own wardrobe for the request; [question] is the chat message, if any
+  /// (then a text-only reply is allowed for greetings and general questions).
+  Future<GeminiLook> suggest(List<Item> wardrobe, Request r, Weather wx, {String? question, List<String> history = const [], List<Set<int>> avoid = const []}) async {
     final now = DateTime.now();
     final j = await _ask([{'text': '''You are a personal stylist for Krishna, a man in Dehradun, India, with a warm wheatish skin tone (best colours: navy, burgundy/maroon, olive, rust, cream/beige, white, black).
 Weather in Dehradun right now: ${wx.temp.round()}°C, ${wx.condition}; today's max ${wx.tempOn(now).round()}°C.
-${question == null ? 'Occasion: ${r.occasion}. Preferred style: ${r.style.isEmpty ? 'any' : r.style}.' : 'Krishna asks: "$question". Work out the occasion from the question (default ${r.occasion}).'}
+${question == null ? 'Occasion: ${r.occasion}. Preferred style: ${r.style.isEmpty ? 'any' : r.style}.' : '''${history.isEmpty ? '' : 'Recent chat:\n${history.join('\n')}\n'}Krishna's new message: "$question".
+If it is a greeting, small talk, or a question that does not need an outfit, just reply warmly in the same language he used (English or Hinglish) and return "itemIds": []. Otherwise work out the occasion (default ${r.occasion}) and build an outfit.'''}
 
 His wardrobe (id | name | category | type | colour | formality 1-5 | styles | occasions | wear history):
 ${wardrobeLines(wardrobe, now)}
@@ -121,6 +143,6 @@ Rules:
 - Match the occasion's formality, keep colours harmonious (at most one bold colour), prefer items not worn in the last 3 days.
 ${avoid.isEmpty ? '' : '- Do not repeat these combinations: ${avoid.map((s) => s.toList()).toList()}.\n'}
 Reply with JSON only: {"occasion": one of ${jsonEncode(knownOccasions)}, "itemIds": [ids], "why": "2 short sentences on why it works, mentioning the weather", "reply": "a warm 1-3 sentence answer to Krishna"}'''}]);
-    return parseLook(j, wardrobe, r);
+    return parseLook(j, wardrobe, r, allowTextOnly: question != null);
   }
 }

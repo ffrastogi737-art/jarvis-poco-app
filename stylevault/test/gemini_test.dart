@@ -25,14 +25,29 @@ http.Response geminiReply(Object json) => http.Response(jsonEncode({
 void main() {
   test('parseLook keeps only real, visible wardrobe items', () {
     final ok = parseLook({'itemIds': [1, '2', 3, 5], 'occasion': 'office', 'why': 'Navy and beige.', 'reply': 'Wear this!'}, w, r);
-    expect(ok.outfit.items.map((i) => i.id), [1, 2, 3, 5]);
-    expect((ok.occasion, ok.reply, ok.outfit.why), ('Office', 'Wear this!', 'Navy and beige.'));
+    expect(ok.outfit!.items.map((i) => i.id), [1, 2, 3, 5]);
+    expect((ok.occasion, ok.reply, ok.outfit!.why), ('Office', 'Wear this!', 'Navy and beige.'));
     expect(() => parseLook({'itemIds': [1, 2, 3, 99]}, w, r), throwsFormatException); // invented item
     expect(() => parseLook({'itemIds': [6, 2, 3]}, w, r), throwsFormatException); // hidden item
     expect(() => parseLook({'itemIds': [1, 2]}, w, r), throwsFormatException); // no shoes
     expect(() => parseLook({'itemIds': [1, 1, 2, 3]}, w, r), throwsFormatException); // duplicate
     final hot = parseLook({'itemIds': [1, 2, 3, 4]}, w, Request('Office', temp: 31, date: r.date));
-    expect(hot.outfit.of(Cat.outer), isNull); // blazer dropped in the heat
+    expect(hot.outfit!.of(Cat.outer), isNull); // blazer dropped in the heat
+  });
+
+  test('chat may answer without an outfit (greeting), Today\'s Look may not', () {
+    final hi = parseLook({'itemIds': [], 'reply': 'Hi Krishna!'}, w, r, allowTextOnly: true);
+    expect((hi.outfit, hi.reply), (null, 'Hi Krishna!'));
+    expect(() => parseLook({'itemIds': [], 'reply': 'Hi'}, w, r), throwsFormatException);
+  });
+
+  test('Gemini errors become readable reasons', () async {
+    Future<String> err(int code, String body) async {
+      try { await Gemini('k', MockClient((_) async => http.Response(body, code))).ping(); return 'no error'; } catch (e) { return '$e'; }
+    }
+    expect(await err(400, '{"error":{"message":"API key not valid. Please pass a valid API key.","details":[{"reason":"API_KEY_INVALID"}]}}'), contains('API key is not valid'));
+    expect(await err(404, '{}'), contains('not found'));
+    expect(await err(429, '{}'), contains('quota'));
   });
 
   test('parseDetection validates category, colour and occasions', () {
@@ -50,7 +65,7 @@ void main() {
       return geminiReply({'itemIds': [1, 2, 3], 'occasion': 'Office', 'why': 'w', 'reply': 'r'});
     }));
     final look = await g.suggest(w, r, const Weather(18, 3), question: 'office meeting?');
-    expect(look.outfit.items.length, 3);
+    expect(look.outfit!.items.length, 3);
     expect(sent.headers['x-goog-api-key'], 'test-key');
     expect(sent.url.path, contains('$geminiModel:generateContent'));
     final prompt = sent.body;
