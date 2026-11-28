@@ -121,5 +121,10 @@ void main() {
     await t.pump(const Duration(milliseconds: 600));
     expect(find.textContaining('Birthday look'), findsOneWidget);
     expect(find.text('From My Wardrobe'), findsOneWidget);
+    await t.tap(find.text('Another option'));
+    await t.pump();
+    await t.pump(const Duration(milliseconds: 600));
+    expect(find.textContaining('how about this instead'), findsOneWidget);
+    expect(find.text('From My Wardrobe'), findsWidgets); // the earlier card may be scrolled out of the built area
   });
 }

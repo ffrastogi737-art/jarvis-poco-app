@@ -4,6 +4,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 import 'package:material_ui/material_ui.dart' show Color;
+import 'package:shared_preferences/shared_preferences.dart';
 import 'package:stylevault/data/demo.dart';
 import 'package:stylevault/engine/outfit_engine.dart';
 import 'package:stylevault/services/gemini.dart';
@@ -23,6 +24,42 @@ http.Response geminiReply(Object json) => http.Response(jsonEncode({
     }), 200);
 
 void main() {
+  setUp(() {
+    SharedPreferences.setMockInitialValues({});
+    Gemini.lastGood = null;
+  });
+
+  test('model order: override, last good, steady free-tier models, then other flash text models', () {
+    expect(orderModels(['gemini-3.8-flash', 'gemini-2.5-flash', 'gemini-9-flash', 'gemini-9-flash-image', 'gemini-9-pro'], lastGood: 'gemini-3.8-flash'),
+        ['gemini-3.8-flash', 'gemini-2.5-flash', 'gemini-9-flash']);
+    expect(orderModels([]).first, preferredModels.first); // list unavailable: try the preferred list
+  });
+
+  test('falls back to the next model on quota / paid-only errors, stops on a bad key', () async {
+    final posts = <String>[];
+    final g = Gemini('k', MockClient((req) async {
+      if (req.method == 'GET') {
+        return http.Response(jsonEncode({'models': [
+          {'name': 'models/gemini-2.5-flash', 'supportedGenerationMethods': ['generateContent']},
+          {'name': 'models/gemini-3.8-flash', 'supportedGenerationMethods': ['generateContent']},
+        ]}), 200);
+      }
+      posts.add(req.url.pathSegments.last);
+      return req.url.path.contains('gemini-2.5-flash') ? http.Response('{"error":{"status":"RESOURCE_EXHAUSTED"}}', 429) : geminiReply({'ok': true});
+    }));
+    await g.ping();
+    expect(posts, ['gemini-2.5-flash:generateContent', 'gemini-3.8-flash:generateContent']);
+    expect((g.modelInUse, Gemini.lastGood), ('gemini-3.8-flash', 'gemini-3.8-flash'));
+
+    var calls = 0;
+    final bad = Gemini('bad', MockClient((req) async {
+      if (req.method == 'POST') { calls++; }
+      return http.Response('{"error":{"message":"API key not valid","details":[{"reason":"API_KEY_INVALID"}]}}', 400);
+    }));
+    await expectLater(bad.ping(), throwsA(predicate((e) => '$e'.contains('API key is not valid'))));
+    expect(calls, 1);
+  });
+
   test('parseLook keeps only real, visible wardrobe items', () {
     final ok = parseLook({'itemIds': [1, '2', 3, 5], 'occasion': 'office', 'why': 'Navy and beige.', 'reply': 'Wear this!'}, w, r);
     expect(ok.outfit!.items.map((i) => i.id), [1, 2, 3, 5]);
@@ -67,7 +104,7 @@ void main() {
     final look = await g.suggest(w, r, const Weather(18, 3), question: 'office meeting?');
     expect(look.outfit!.items.length, 3);
     expect(sent.headers['x-goog-api-key'], 'test-key');
-    expect(sent.url.path, contains('$geminiModel:generateContent'));
+    expect(sent.url.path, contains(':generateContent'));
     final prompt = sent.body;
     expect(prompt, contains('Dehradun'));
     expect(prompt, contains('18°C'));

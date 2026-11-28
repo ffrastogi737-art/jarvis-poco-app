@@ -2,13 +2,39 @@ import 'dart:convert';
 import 'dart:typed_data';
 import 'package:http/http.dart' as http;
 import 'package:material_ui/material_ui.dart' show Color;
+import 'package:shared_preferences/shared_preferences.dart';
 import '../data/demo.dart';
 import '../engine/outfit_engine.dart';
 import 'weather.dart';
 
 /// Build-time config: flutter build apk --dart-define=GEMINI_API_KEY=... [--dart-define=GEMINI_MODEL=...]
 const geminiEnvKey = String.fromEnvironment('GEMINI_API_KEY');
-const geminiModel = String.fromEnvironment('GEMINI_MODEL', defaultValue: 'gemini-3.8-flash');
+const geminiModelOverride = String.fromEnvironment('GEMINI_MODEL');
+/// Steady free-tier models first; newer ones can be rationed for free keys. Anything else the key can use comes after.
+const preferredModels = ['gemini-2.5-flash', 'gemini-2.5-flash-lite', 'gemini-3.6-flash', 'gemini-3.5-flash-lite', 'gemini-3.7-flash', 'gemini-3.8-flash'];
+const _base = 'https://generativelanguage.googleapis.com/v1beta/models';
+
+/// Order to try models in: build override, last model that worked, preferred list, other text "flash" models.
+/// [available] comes from the key's model list; when that list could not be fetched it is empty and nothing is filtered.
+List<String> orderModels(List<String> available, {String? lastGood}) {
+  final out = <String>[];
+  void add(String? m, {bool force = false}) {
+    if (m != null && m.isNotEmpty && !out.contains(m) && (force || available.isEmpty || available.contains(m))) out.add(m);
+  }
+  add(geminiModelOverride, force: true);
+  add(lastGood);
+  for (final m in preferredModels) { add(m); }
+  for (final m in available) {
+    if (m.contains('flash') && !RegExp('preview|exp|image|tts|audio|live|embed').hasMatch(m)) add(m);
+  }
+  return out;
+}
+
+/// Errors worth trying the next model for (quota, paid-only, missing model, overload); a bad key is not.
+bool retryableGeminiError(int code, String body) {
+  if (body.contains('API_KEY_INVALID') || body.contains('API key not valid') || body.contains('SERVICE_DISABLED')) return false;
+  return code == 404 || code == 429 || code == 403 || code >= 500 || (code == 400 && RegExp('not found|not supported|unsupported', caseSensitive: false).hasMatch(body));
+}
 const knownOccasions = ['Office', 'Wedding', 'Party', 'Birthday', 'Date', 'College', 'Festival', 'Travel', 'Casual Outing'];
 const knownStyles = ['Casual', 'Smart Casual', 'Formal', 'Ethnic', 'Streetwear'];
 
@@ -34,10 +60,11 @@ class GeminiException implements Exception {
   String toString() => message;
 }
 
-String explainGeminiError(int code, String body) {
+String explainGeminiError(int code, String body, [String model = '']) {
   if (body.contains('API_KEY_INVALID') || body.contains('API key not valid')) return 'Gemini: the API key is not valid';
+  if (body.contains('SERVICE_DISABLED')) return 'Gemini: the Generative Language API is not enabled for this key';
   return switch (code) {
-    404 => 'Gemini: model "$geminiModel" not found for this key',
+    404 => 'Gemini: model "$model" not found for this key',
     429 => 'Gemini: free quota used up or too many requests, try again later',
     403 => 'Gemini: this key is not allowed to use the Gemini API',
     _ => 'Gemini error $code',
@@ -99,18 +126,53 @@ class Gemini {
   final http.Client _client;
   Gemini(this.key, [http.Client? client]) : _client = client ?? http.Client();
 
+  static String? lastGood; // remembered for the app session and in prefs
+  String? modelInUse;
+  List<String>? _models;
+
+  Future<List<String>> _candidates() async {
+    if (_models != null) return _models!;
+    var available = <String>[];
+    try {
+      final r = await _client.get(Uri.parse('$_base?pageSize=200'), headers: {'x-goog-api-key': key}).timeout(const Duration(seconds: 15));
+      if (r.statusCode == 200) {
+        available = [
+          for (final m in (jsonDecode(r.body)['models'] as List? ?? []))
+            if ((m['supportedGenerationMethods'] as List? ?? []).contains('generateContent')) '${m['name']}'.replaceFirst('models/', ''),
+        ];
+      }
+    } catch (_) {/* fall back to the preferred list */}
+    String? saved;
+    try { saved = (await SharedPreferences.getInstance()).getString('gemini_model_ok'); } catch (_) {}
+    return _models = orderModels(available, lastGood: lastGood ?? saved);
+  }
+
   Future<Map<String, dynamic>> _ask(List<Map<String, Object>> parts) async {
-    final r = await _client.post(
-      Uri.parse('https://generativelanguage.googleapis.com/v1beta/models/$geminiModel:generateContent'),
-      headers: {'x-goog-api-key': key, 'content-type': 'application/json'},
-      body: jsonEncode({
-        'contents': [{'role': 'user', 'parts': parts}],
-        'generationConfig': {'responseMimeType': 'application/json', 'temperature': .6},
-      }),
-    ).timeout(const Duration(seconds: 40), onTimeout: () => throw const GeminiException('Gemini took too long to answer (check internet)'));
-    if (r.statusCode != 200) throw GeminiException(explainGeminiError(r.statusCode, r.body));
-    final parts0 = (jsonDecode(r.body)['candidates'] as List).first['content']['parts'] as List;
-    return decodeJsonText(parts0.map((p) => p['text'] ?? '').join());
+    final tried = <String>[];
+    GeminiException? last;
+    for (final m in (await _candidates()).take(6)) {
+      final r = await _client.post(
+        Uri.parse('$_base/$m:generateContent'),
+        headers: {'x-goog-api-key': key, 'content-type': 'application/json'},
+        body: jsonEncode({
+          'contents': [{'role': 'user', 'parts': parts}],
+          'generationConfig': {'responseMimeType': 'application/json', 'temperature': .6},
+        }),
+      ).timeout(const Duration(seconds: 40), onTimeout: () => throw const GeminiException('Gemini took too long to answer (check internet)'));
+      if (r.statusCode == 200) {
+        if (modelInUse != m) {
+          lastGood = modelInUse = m;
+          try { await (await SharedPreferences.getInstance()).setString('gemini_model_ok', m); } catch (_) {}
+        }
+        final parts0 = (jsonDecode(r.body)['candidates'] as List).first['content']['parts'] as List;
+        return decodeJsonText(parts0.map((p) => p['text'] ?? '').join());
+      }
+      final e = GeminiException(explainGeminiError(r.statusCode, r.body, m));
+      if (!retryableGeminiError(r.statusCode, r.body)) throw e;
+      tried.add(m);
+      last = e;
+    }
+    throw GeminiException('${last?.message ?? 'Gemini: no usable model for this key'} (tried ${tried.join(', ')})');
   }
 
   Future<Detection> detect(Uint8List jpeg) async => parseDetection(await _ask([
@@ -132,7 +194,10 @@ class Gemini {
     final j = await _ask([{'text': '''You are a personal stylist for Krishna, a man in Dehradun, India, with a warm wheatish skin tone (best colours: navy, burgundy/maroon, olive, rust, cream/beige, white, black).
 Weather in Dehradun right now: ${wx.temp.round()}°C, ${wx.condition}; today's max ${wx.tempOn(now).round()}°C.
 ${question == null ? 'Occasion: ${r.occasion}. Preferred style: ${r.style.isEmpty ? 'any' : r.style}.' : '''${history.isEmpty ? '' : 'Recent chat:\n${history.join('\n')}\n'}Krishna's new message: "$question".
-If it is a greeting, small talk, or a question that does not need an outfit, just reply warmly in the same language he used (English or Hinglish) and return "itemIds": []. Otherwise work out the occasion (default ${r.occasion}) and build an outfit.'''}
+Talk like a friendly stylist, in the same language he uses (English or Hinglish).
+- Greeting, small talk, or a question that needs no outfit: reply warmly and return "itemIds": [].
+- He rejects or wants to change the last outfit ("ye pasand nahi", "dusra", "something else", "more formal", "no jeans"): give a DIFFERENT combination that follows his feedback — swap what he disliked, keep what he said he liked. Never repeat an outfit from the recent chat unless he asks for it.
+- Otherwise work out the occasion (default ${r.occasion}) and build an outfit.'''}
 
 His wardrobe (id | name | category | type | colour | formality 1-5 | styles | occasions | wear history):
 ${wardrobeLines(wardrobe, now)}

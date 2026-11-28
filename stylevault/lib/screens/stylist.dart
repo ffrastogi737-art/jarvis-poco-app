@@ -20,10 +20,17 @@ class ChatNotifier extends Notifier<List<ChatMsg>> {
   @override
   List<ChatMsg> build() => const [ChatMsg(false, 'Hi Krishna! Ask me what to wear — e.g. "birthday party", "office meeting" or "kal shaadi hai".')];
 
+  LookSession? _session; // on-device fallback for "another one"
+  static final _refine = RegExp(r'\b(another|different|other|else|change|more|less|dusra|doosra|dusri|aur koi|koi aur|nahi|nhi|pasand)\b', caseSensitive: false);
+
   Future<void> send(WidgetRef r, String q) async {
     q = q.trim();
     if (q.isEmpty) return;
-    final history = [for (final m in state.skip(1).toList().reversed.take(6).toList().reversed) '${m.user ? 'Krishna' : 'Stylist'}: ${m.text}'];
+    String line(ChatMsg m) => m.user
+        ? 'Krishna: ${m.text}'
+        : 'Stylist: ${m.text}${m.outfit == null ? '' : ' [suggested ids ${m.outfit!.items.map((i) => i.id).join(',')}: ${m.outfit!.items.map((i) => i.name).join(', ')}]'}';
+    final history = [for (final m in state.skip(1).toList().reversed.take(10).toList().reversed) line(m)];
+    final refine = _refine.hasMatch(q);
     state = [...state, ChatMsg(true, q)];
     final occ = parseOccasion(q), w = ref.read(wardrobeProvider).value ?? [], miss = missingFor(w);
     String? note;
@@ -31,20 +38,28 @@ class ChatNotifier extends Notifier<List<ChatMsg>> {
     if (gem != null) {
       try {
         final wx = ref.read(weatherProvider).value ?? Weather.fallback;
-        final look = await gem.suggest(w, makeRequest(r, occ ?? 'Casual Outing'), wx, question: q, history: history);
+        final avoid = refine ? [for (final m in state) if (m.outfit != null) {for (final i in m.outfit!.items) ?i.id}] : <Set<int>>[];
+        final look = await gem.suggest(w, makeRequest(r, occ ?? 'Casual Outing'), wx, question: q, history: history, avoid: avoid);
         state = [...state, ChatMsg(false, look.reply, look.outfit, true)];
         return;
       } catch (e) {
         note = '$e — answered on-device instead.';
       }
     }
-    if (RegExp(r'^\s*(hi+|hello|hey+|namaste|hii+|yo|good (morning|evening|afternoon))\b', caseSensitive: false).hasMatch(q) && occ == null) {
+    if (refine && occ == null && _session != null) {
+      final o = _session!.next();
+      state = [...state, ChatMsg(false, o == null ? "That's every combination I can make for this from your closet — add a few more pieces for new ideas." : 'No problem — how about this instead? ${o.why}', o, false, note)];
+      return;
+    }
+    if (RegExp(r'^\s*(hi+|hello|hey+|namaste|yo|good (morning|evening|afternoon))\b', caseSensitive: false).hasMatch(q) && occ == null) {
       state = [...state, ChatMsg(false, "Hi Krishna! 👋 Tell me where you're headed — office, a party, a date, a wedding — and I'll pick an outfit from your closet.", null, false, note)];
       return;
     }
     if (miss != null) { state = [...state, ChatMsg(false, miss, null, false, note)]; return; }
     if (occ == null) { state = [...state, ChatMsg(false, 'Tell me the occasion — party, office, wedding, date, college, festival, travel or a casual outing.', null, false, note)]; return; }
-    final e = OutfitEngine(), o = e.pick(e.rank(w, makeRequest(r, occ)));
+    final e = OutfitEngine();
+    _session = LookSession(e, e.rank(w, makeRequest(r, occ)));
+    final o = _session!.first();
     if (o == null) { state = [...state, ChatMsg(false, 'I could not build an outfit for that yet.', null, false, note)]; return; }
     state = [...state, ChatMsg(false, "Here's a stylish $occ look from your wardrobe. ${o.why}", o, false, note)];
   }
@@ -110,6 +125,11 @@ class _StylistScreenState extends ConsumerState<StylistScreen> {
                 ),
             ],
           ],
+          if (!busy && msgs.length > 1 && !msgs.last.user && msgs.last.outfit != null)
+            Wrap(spacing: 8, runSpacing: 8, children: [
+              for (final q in ['Another option', 'More formal', 'More casual'])
+                ActionChip(label: Text(q), avatar: const Icon(Icons.auto_awesome, size: 16, color: C.primary), onPressed: () { input.text = q; send(); }),
+            ]),
           if (busy) const Padding(padding: EdgeInsets.only(bottom: 14), child: Shimmer(h: 40)),
         ]),
       ),
