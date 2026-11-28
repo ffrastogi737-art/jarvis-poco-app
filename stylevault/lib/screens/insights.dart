@@ -39,11 +39,11 @@ class _InsightsScreenState extends ConsumerState<InsightsScreen> {
     final p = ref.watch(profileProvider).value ?? const Profile('Smart Casual', 'Tailored');
     final n = ref.read(profileProvider.notifier);
     return [
-      Text('My Style Identity', style: serif(18)), const SizedBox(height: 8),
+      Text('My Style Identity', style: heading(18)), const SizedBox(height: 8),
       Wrap(spacing: 8, runSpacing: 8, children: [for (final s in styleIdentities) Pill(s, selected: p.style == s, onTap: () => n.set(style: s))]),
-      const SizedBox(height: 16), Text('Favourite Colours', style: serif(18)), const SizedBox(height: 8),
+      const SizedBox(height: 16), Text('Favourite Colours', style: heading(18)), const SizedBox(height: 8),
       Row(children: [for (final i in _favColours()) _dot(i.color)]),
-      const SizedBox(height: 16), Text('Fit Preference', style: serif(18)), const SizedBox(height: 8),
+      const SizedBox(height: 16), Text('Fit Preference', style: heading(18)), const SizedBox(height: 8),
       Row(children: [for (final f in ['Regular', 'Tailored', 'Relaxed']) Expanded(child: Padding(padding: const EdgeInsets.only(right: 8), child: Pill(f, selected: p.fit == f, onTap: () => n.set(fit: f))))]),
     ];
   }
@@ -71,21 +71,21 @@ class _InsightsScreenState extends ConsumerState<InsightsScreen> {
     return [
       Row(children: [
         SizedBox(width: 110, height: 110, child: Stack(alignment: Alignment.center, children: [
-          SizedBox(width: 110, height: 110, child: CircularProgressIndicator(value: usage, strokeWidth: 10, color: C.green, backgroundColor: const Color(0x22000000))),
-          Column(mainAxisSize: MainAxisSize.min, children: [Text('${(usage * 100).round()}%', style: serif(24)), const Text('Wardrobe Usage', style: TextStyle(fontSize: 9, color: C.grey))]),
+          SizedBox(width: 110, height: 110, child: CircularProgressIndicator(value: usage, strokeWidth: 10, color: C.primary, backgroundColor: const Color(0x22000000))),
+          Column(mainAxisSize: MainAxisSize.min, children: [Text('${(usage * 100).round()}%', style: heading(24)), const Text('Wardrobe Usage', style: TextStyle(fontSize: 9, color: C.grey))]),
         ])),
         const Spacer(),
         Flexible(child: _stat('${items.length}', 'Total Items')), const SizedBox(width: 16), Flexible(child: _stat('${looks.length}', 'Looks Created')),
       ]),
-      const SizedBox(height: 18), Text('Most Worn', style: serif(18)), const SizedBox(height: 8),
+      const SizedBox(height: 18), Text('Most Worn', style: heading(18)), const SizedBox(height: 8),
       if (most.isEmpty) const Text('Mark outfits as worn to see this.', style: TextStyle(color: C.grey)) else ItemRow(most, size: 56),
-      const SizedBox(height: 16), Text('Least Used', style: serif(18)), const SizedBox(height: 8),
+      const SizedBox(height: 16), Text('Least Used', style: heading(18)), const SizedBox(height: 8),
       if (least.isEmpty) const Text('Add clothes to see this.', style: TextStyle(color: C.grey)) else ItemRow(least, size: 56),
       const SizedBox(height: 16),
       Container(
-        padding: const EdgeInsets.all(14), decoration: BoxDecoration(color: C.green.withValues(alpha: .1), borderRadius: BorderRadius.circular(18)),
+        padding: const EdgeInsets.all(14), decoration: BoxDecoration(color: C.primary.withValues(alpha: .1), borderRadius: BorderRadius.circular(18)),
         child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-          const Row(children: [Icon(Icons.lightbulb_outline, color: C.gold, size: 18), SizedBox(width: 6), Text('Insight', style: TextStyle(fontWeight: FontWeight.w700))]),
+          const Row(children: [Icon(Icons.lightbulb_outline, color: C.accent, size: 18), SizedBox(width: 6), Text('Insight', style: TextStyle(fontWeight: FontWeight.w700))]),
           const SizedBox(height: 4), Text(_insight(), style: const TextStyle(color: C.grey, height: 1.4)),
         ]),
       ),
@@ -93,5 +93,5 @@ class _InsightsScreenState extends ConsumerState<InsightsScreen> {
   }
 
   Widget _dot(Color c) => Container(margin: const EdgeInsets.only(right: 10), width: 30, height: 30, decoration: BoxDecoration(color: c, shape: BoxShape.circle, border: Border.all(color: C.grey.withValues(alpha: .3))));
-  Widget _stat(String n, String l) => FittedBox(fit: BoxFit.scaleDown, child: Column(children: [Text(n, style: serif(26)), Text(l, style: const TextStyle(fontSize: 10, color: C.grey))]));
+  Widget _stat(String n, String l) => FittedBox(fit: BoxFit.scaleDown, child: Column(children: [Text(n, style: heading(26)), Text(l, style: const TextStyle(fontSize: 10, color: C.grey))]));
 }

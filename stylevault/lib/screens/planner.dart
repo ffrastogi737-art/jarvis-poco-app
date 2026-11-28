@@ -26,7 +26,7 @@ class PlannerScreen extends ConsumerWidget {
       else ...[
         for (var i = 0; i < 7; i++) _row(context, ref, i, days[i], wx),
         const SizedBox(height: 10),
-        GreenButton('Regenerate Weekly Plan', icon: Icons.refresh, sparkle: false, onTap: n.regenerate),
+        PrimaryButton('Regenerate Weekly Plan', icon: Icons.refresh, sparkle: false, onTap: n.regenerate),
         const Padding(padding: EdgeInsets.only(top: 8), child: Text('Tap a day to open it • tap the activity to change it • tap the lock to keep a day', textAlign: TextAlign.center, style: TextStyle(color: C.grey, fontSize: 11))),
       ],
     ]);
@@ -40,19 +40,19 @@ class PlannerScreen extends ConsumerWidget {
         margin: const EdgeInsets.only(bottom: 10), padding: const EdgeInsets.all(12), decoration: cardDeco(context, r: 18),
         child: Row(children: [
           SizedBox(width: 52, child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [Text(wd[i], style: const TextStyle(fontWeight: FontWeight.w700)), Text(f(d.date), style: const TextStyle(color: C.grey, fontSize: 11))])),
-          Icon(wx.icon, color: C.gold, size: 22), const SizedBox(width: 6),
+          Icon(wx.icon, color: C.accent, size: 22), const SizedBox(width: 6),
           SizedBox(
             width: 84,
             child: PopupMenuButton<String>(
               onSelected: (a) => n.setActivity(i, a),
               itemBuilder: (_) => [for (final a in activityOptions) PopupMenuItem(value: a, child: Text(a))],
-              child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [Text('${wx.tempOn(d.date).round()}°C', style: const TextStyle(fontSize: 12)), Text('${d.activity} ▾', maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 11, color: C.grey))]),
+              child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [Text('${wx.tempOn(d.date).round()}°C', style: const TextStyle(fontSize: 12)), Row(children: [Flexible(child: Text(d.activity, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 11, color: C.grey))), const Icon(Icons.expand_more, size: 14, color: C.grey)])]),
             ),
           ),
           const Spacer(),
           if (o != null) ...[ItemTile(o.of(Cat.top)!, size: 42), const SizedBox(width: 6), ItemTile(o.of(Cat.bottom)!, size: 42)]
           else const Text('Add clothes', style: TextStyle(fontSize: 11, color: C.grey)),
-          IconButton(visualDensity: VisualDensity.compact, onPressed: o == null ? null : () => n.toggleLock(i), icon: Icon(d.locked ? Icons.lock : Icons.lock_open, size: 20, color: d.locked ? C.gold : C.grey)),
+          IconButton(visualDensity: VisualDensity.compact, onPressed: o == null ? null : () => n.toggleLock(i), icon: Icon(d.locked ? Icons.lock : Icons.lock_open, size: 20, color: d.locked ? C.accent : C.grey)),
         ]),
       ),
     );

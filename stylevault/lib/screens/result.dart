@@ -59,18 +59,18 @@ class _ResultScreenState extends ConsumerState<ResultScreen> {
   Widget build(BuildContext context) {
     final o = outfit;
     return Scaffold(
-      appBar: AppBar(title: Text('Outfit Result', style: serif(22)), actions: [
+      appBar: AppBar(title: Text('Outfit Result', style: heading(22)), actions: [
         if (o != null) IconButton(onPressed: () => shareFlatLay(shot), icon: const Icon(Icons.ios_share)),
         if (o != null) IconButton(onPressed: toggleSave, icon: Icon(savedId != null ? Icons.favorite : Icons.favorite_border, color: savedId != null ? Colors.redAccent : null)),
       ]),
       body: o == null
           ? Center(child: Padding(padding: const EdgeInsets.all(32), child: Text(message ?? 'No outfit found for this occasion.', textAlign: TextAlign.center, style: const TextStyle(color: C.grey))))
           : ListView(padding: const EdgeInsets.all(16), children: [
-              Align(alignment: Alignment.centerLeft, child: Container(padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4), decoration: BoxDecoration(color: C.green, borderRadius: BorderRadius.circular(12)), child: const Text('From Your Wardrobe ✓', style: TextStyle(color: Colors.white, fontSize: 11)))),
+              Align(alignment: Alignment.centerLeft, child: Container(padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4), decoration: BoxDecoration(color: C.primary, borderRadius: BorderRadius.circular(12)), child: const Text('From Your Wardrobe ✓', style: TextStyle(color: Colors.white, fontSize: 11)))),
               const SizedBox(height: 10),
               ClipRRect(borderRadius: BorderRadius.circular(24), child: FlatLay(o, boundary: shot)),
               const SizedBox(height: 16),
-              Text(S.whyWorks, style: serif(20)),
+              Text(S.whyWorks, style: heading(20)),
               const SizedBox(height: 6),
               Text(o.why, style: const TextStyle(color: C.grey, height: 1.4)),
               const SizedBox(height: 10),
@@ -79,10 +79,10 @@ class _ResultScreenState extends ConsumerState<ResultScreen> {
               Row(children: [
                 Expanded(child: Pill(savedId != null ? 'Saved ♥' : 'Save Look ♥', onTap: toggleSave)),
                 const SizedBox(width: 12),
-                Expanded(flex: 2, child: GreenButton('Try Another', icon: Icons.refresh, sparkle: false, onTap: another)),
+                Expanded(flex: 2, child: PrimaryButton('Try Another', icon: Icons.refresh, sparkle: false, onTap: another)),
               ]),
               const SizedBox(height: 12),
-              GreenButton(worn ? 'Marked as worn ✓' : 'Mark as worn today', sparkle: false, onTap: worn ? null : () async {
+              PrimaryButton(worn ? 'Marked as worn ✓' : 'Mark as worn today', sparkle: false, onTap: worn ? null : () async {
                 await ref.read(looksProvider.notifier).wear(o, widget.request);
                 if (mounted) setState(() => worn = true);
               }),

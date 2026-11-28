@@ -89,7 +89,8 @@ class OutfitEngine {
   }
 
   /// All valid outfits for the request, best first.
-  List<Outfit> rank(List<Item> wardrobe, Request r, {Set<String> banTops = const {}, Set<String> banBottoms = const {}}) {
+  List<Outfit> rank(List<Item> all, Request r, {Set<String> banTops = const {}, Set<String> banBottoms = const {}}) {
+    final wardrobe = all.where((i) => !i.hidden).toList();
     final (lo, hi) = occasionRange[r.occasion] ?? (1, 4);
     List<Item> pool(Cat c, {Set<String> ban = const {}}) {
       var l = wardrobe.where((i) => i.cat == c && !ban.contains(key(i))).toList();
@@ -213,7 +214,25 @@ class LookSession {
 }
 
 String? missingFor(List<Item> w) {
-  final need = [for (final c in [Cat.top, Cat.bottom, Cat.shoes]) if (!w.any((i) => i.cat == c)) c.name];
+  final need = [for (final c in [Cat.top, Cat.bottom, Cat.shoes]) if (!w.any((i) => i.cat == c && !i.hidden)) c.name];
   return need.isEmpty ? null : 'Add at least one ${need.join(', ')} to generate outfits.';
 }
 
+
+/// One-paragraph summary of the wardrobe's style mix and main colours (no API needed).
+String styleSummary(List<Item> w) {
+  final clothes = w.where((i) => i.cat != Cat.accessory).toList();
+  if (clothes.isEmpty) return 'Add your first pieces and I will describe your style here.';
+  String bucket(Item i) => formalityOf(i) <= 2 ? 'Casual' : formalityOf(i) == 3 ? 'Smart Casual' : 'Formal';
+  final styles = <String, int>{}, colours = <String, int>{};
+  for (final i in clothes) {
+    styles.update(bucket(i), (v) => v + 1, ifAbsent: () => 1);
+    colours.update(i.colorName, (v) => v + 1, ifAbsent: () => 1);
+  }
+  final st = styles.entries.toList()..sort((a, b) => b.value.compareTo(a.value));
+  final co = (colours.entries.toList()..sort((a, b) => b.value.compareTo(a.value))).take(3).map((e) => e.key.toLowerCase()).toList();
+  final tops = clothes.where((i) => i.cat == Cat.top).length, bottoms = clothes.where((i) => i.cat == Cat.bottom).length;
+  final palette = co.length == 1 ? co.first : '${co.sublist(0, co.length - 1).join(', ')} and ${co.last}';
+  final second = st.length > 1 ? ' ${st[1].key} is your secondary style,' : '';
+  return 'Your wardrobe is mostly ${st.first.key}, built on $palette.$second with $tops tops and $bottoms bottoms to mix.';
+}

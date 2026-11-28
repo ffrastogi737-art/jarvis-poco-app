@@ -43,7 +43,7 @@ class _GeneratorScreenState extends ConsumerState<GeneratorScreen> {
           child: Container(
             margin: const EdgeInsets.only(bottom: 10), padding: const EdgeInsets.all(14), decoration: cardDeco(context, r: 18),
             child: Row(children: [
-              Icon(i, color: C.green), const SizedBox(width: 12),
+              Icon(i, color: C.primary), const SizedBox(width: 12),
               Expanded(child: Text(k, style: const TextStyle(fontWeight: FontWeight.w600))),
               Flexible(child: Text(v, overflow: TextOverflow.ellipsis, style: const TextStyle(color: C.grey, fontSize: 12))),
               if (onTap != null) const Icon(Icons.chevron_right, color: C.grey),
@@ -51,7 +51,7 @@ class _GeneratorScreenState extends ConsumerState<GeneratorScreen> {
           ),
         );
     return Scaffold(
-      appBar: AppBar(title: Text('AI Outfit Generator', style: serif(22))),
+      appBar: AppBar(title: Text('AI Outfit Generator', style: heading(22))),
       body: ListView(padding: const EdgeInsets.all(16), children: [
         const Text('Create outfits from your own wardrobe', style: TextStyle(color: C.grey)),
         const SizedBox(height: 14),
@@ -62,9 +62,9 @@ class _GeneratorScreenState extends ConsumerState<GeneratorScreen> {
                 onTap: () => setState(() => mode = i),
                 child: Container(
                   margin: const EdgeInsets.symmetric(horizontal: 3), padding: const EdgeInsets.symmetric(vertical: 10),
-                  decoration: BoxDecoration(color: mode == i ? C.green : Theme.of(context).cardColor, borderRadius: BorderRadius.circular(16)),
+                  decoration: BoxDecoration(color: mode == i ? C.primary : Theme.of(context).cardColor, borderRadius: BorderRadius.circular(16)),
                   child: Column(children: [
-                    Icon(modes[i].$1, color: mode == i ? Colors.white : C.green, size: 20),
+                    Icon(modes[i].$1, color: mode == i ? Colors.white : C.primary, size: 20),
                     Text(modes[i].$2, style: TextStyle(fontSize: 12, color: mode == i ? Colors.white : null)),
                   ]),
                 ),
@@ -76,7 +76,7 @@ class _GeneratorScreenState extends ConsumerState<GeneratorScreen> {
         row(Icons.wb_sunny_outlined, 'Weather', '${wx.temp.round()}°C • ${wx.condition}'),
         row(Icons.layers_outlined, 'Style', manual ? style : 'Auto', onTap: manual ? () => choose([...presets, 'Minimalist Rich'], (v) => style = v) : null),
         const SizedBox(height: 8),
-        GreenButton('Generate Outfit', onTap: generate),
+        PrimaryButton('Generate Outfit', onTap: generate),
         if (manual) ...[
           const SizedBox(height: 18),
           SizedBox(

@@ -17,9 +17,9 @@ class FlatLay extends StatelessWidget {
   Widget build(BuildContext context) => RepaintBoundary(
         key: boundary,
         child: Container(
-          padding: const EdgeInsets.all(16), color: C.cream,
+          padding: const EdgeInsets.all(16), color: C.bg,
           child: Column(mainAxisSize: MainAxisSize.min, children: [
-            Text('StyleVault', style: serif(18, color: C.green)),
+            Text('StyleVault', style: heading(18, color: C.primary)),
             const SizedBox(height: 12),
             Wrap(spacing: 12, runSpacing: 12, alignment: WrapAlignment.center, children: [
               for (final i in outfit.items) Column(children: [

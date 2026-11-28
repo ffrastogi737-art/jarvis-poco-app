@@ -85,7 +85,7 @@ class _AddClothingScreenState extends ConsumerState<AddClothingScreen> with Sing
   Widget build(BuildContext context) {
     final hasPhoto = path.isNotEmpty;
     return Scaffold(
-      appBar: AppBar(title: Text(widget.editing == null ? 'Add New Clothing' : 'Edit Clothing', style: serif(22))),
+      appBar: AppBar(title: Text(widget.editing == null ? 'Add New Clothing' : 'Edit Clothing', style: heading(22))),
       body: ListView(padding: const EdgeInsets.all(16), children: [
         AnimatedBuilder(
           animation: ctl,
@@ -94,13 +94,13 @@ class _AddClothingScreenState extends ConsumerState<AddClothingScreen> with Sing
             return Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
               Expanded(
                 child: Container(
-                  height: 280, clipBehavior: Clip.antiAlias, decoration: BoxDecoration(color: const Color(0xFF1B1710), borderRadius: BorderRadius.circular(24)),
+                  height: 280, clipBehavior: Clip.antiAlias, decoration: BoxDecoration(color: C.soft, borderRadius: BorderRadius.circular(24)),
                   child: Stack(fit: StackFit.expand, children: [
                     if (hasPhoto) Image.file(File(path), fit: BoxFit.cover)
                     else Column(mainAxisAlignment: MainAxisAlignment.center, children: [
-                      const Icon(Icons.checkroom, color: C.gold, size: 44), const SizedBox(height: 12),
-                      TextButton.icon(onPressed: () => pick(ImageSource.camera), icon: const Icon(Icons.photo_camera_outlined, color: C.gold), label: const Text('Camera', style: TextStyle(color: Colors.white))),
-                      TextButton.icon(onPressed: () => pick(ImageSource.gallery), icon: const Icon(Icons.image_outlined, color: C.gold), label: const Text('Gallery', style: TextStyle(color: Colors.white))),
+                      const Icon(Icons.checkroom, color: C.accent, size: 44), const SizedBox(height: 12),
+                      TextButton.icon(onPressed: () => pick(ImageSource.camera), icon: const Icon(Icons.photo_camera_outlined, color: C.accent), label: const Text('Camera', style: TextStyle(color: C.primary, fontWeight: FontWeight.w600))),
+                      TextButton.icon(onPressed: () => pick(ImageSource.gallery), icon: const Icon(Icons.image_outlined, color: C.accent), label: const Text('Gallery', style: TextStyle(color: C.primary, fontWeight: FontWeight.w600))),
                     ]),
                     if (analysing || hasPhoto) CustomPaint(painter: _Brackets(analysing ? ctl.value : 0)),
                   ]),
@@ -114,7 +114,7 @@ class _AddClothingScreenState extends ConsumerState<AddClothingScreen> with Sing
                     child: Row(children: [
                       Expanded(child: Text(steps[i], textAlign: TextAlign.right, maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 12, color: i < done ? null : C.grey))),
                       const SizedBox(width: 6),
-                      Icon(i < done ? Icons.check_circle : Icons.circle_outlined, size: 20, color: i < done ? C.green : C.grey),
+                      Icon(i < done ? Icons.check_circle : Icons.circle_outlined, size: 20, color: i < done ? C.primary : C.grey),
                     ]),
                   ),
               ])),
@@ -126,7 +126,7 @@ class _AddClothingScreenState extends ConsumerState<AddClothingScreen> with Sing
           Container(
             padding: const EdgeInsets.all(14), decoration: cardDeco(context),
             child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-              const Text('AI Recognized ✓ — edit anything', style: TextStyle(color: C.gold, fontWeight: FontWeight.w600)),
+              const Text('AI Recognized ✓ — edit anything', style: TextStyle(color: C.primary, fontWeight: FontWeight.w700)),
               const SizedBox(height: 10),
               Wrap(spacing: 8, runSpacing: 8, children: [for (final c in Cat.values) Pill(c.name, selected: cat == c, onTap: () => setState(() => cat = c))]),
               const SizedBox(height: 10),
@@ -146,7 +146,7 @@ class _AddClothingScreenState extends ConsumerState<AddClothingScreen> with Sing
             Expanded(child: Pill('Retake', icon: Icons.refresh, onTap: () => pick(ImageSource.camera))),
             const SizedBox(width: 12),
           ],
-          Expanded(flex: 2, child: GreenButton(widget.editing == null ? 'Add to Wardrobe ✓' : 'Save ✓', sparkle: false, onTap: hasPhoto && !analysing ? save : null)),
+          Expanded(flex: 2, child: PrimaryButton(widget.editing == null ? 'Add to Wardrobe ✓' : 'Save ✓', sparkle: false, onTap: hasPhoto && !analysing ? save : null)),
         ]),
       ]),
     );
@@ -158,7 +158,7 @@ class _Brackets extends CustomPainter {
   _Brackets(this.t);
   @override
   void paint(Canvas c, Size s) {
-    final p = Paint()..color = C.gold.withValues(alpha: .6 + .4 * (t * 8 % 1))..style = PaintingStyle.stroke..strokeWidth = 4..strokeCap = StrokeCap.round;
+    final p = Paint()..color = C.primary.withValues(alpha: .6 + .4 * (t * 8 % 1))..style = PaintingStyle.stroke..strokeWidth = 4..strokeCap = StrokeCap.round;
     const m = 22.0, l = 34.0;
     for (final (x, y, dx, dy) in [(m, m, 1.0, 1.0), (s.width - m, m, -1.0, 1.0), (m, s.height - m, 1.0, -1.0), (s.width - m, s.height - m, -1.0, -1.0)]) {
       c.drawLine(Offset(x, y), Offset(x + dx * l, y), p);

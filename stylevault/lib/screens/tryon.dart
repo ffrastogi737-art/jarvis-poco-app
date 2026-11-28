@@ -52,14 +52,14 @@ class _TryOnScreenState extends ConsumerState<TryOnScreen> {
         onHorizontalDragUpdate: (d) => setState(() => split = (split + d.delta.dx / c.maxWidth).clamp(.05, .95)),
         child: Stack(fit: StackFit.expand, children: [
           Image.file(File(photo!), fit: BoxFit.cover),
-          ClipRect(clipper: _Right(split), child: Container(color: C.cream, child: Center(child: FittedBox(child: FlatLay(choices[chosen]))))),
+          ClipRect(clipper: _Right(split), child: Container(color: C.bg, child: Center(child: FittedBox(child: FlatLay(choices[chosen]))))),
           Positioned(left: c.maxWidth * split - 1, top: 0, bottom: 0, child: Container(width: 2, color: Colors.white)),
-          Positioned(left: c.maxWidth * split - 16, top: c.maxHeight / 2 - 16, child: const CircleAvatar(radius: 16, backgroundColor: Colors.white, child: Icon(Icons.unfold_more, size: 18, color: C.green))),
+          Positioned(left: c.maxWidth * split - 16, top: c.maxHeight / 2 - 16, child: const CircleAvatar(radius: 16, backgroundColor: Colors.white, child: Icon(Icons.unfold_more, size: 18, color: C.primary))),
         ]),
       ));
     }
     return Scaffold(
-      appBar: AppBar(title: Text('Virtual Try-On', style: serif(22))),
+      appBar: AppBar(title: Text('Virtual Try-On', style: heading(22))),
       body: ListView(padding: const EdgeInsets.all(16), children: [
         Row(children: [
           Expanded(child: Pill('My Photo', icon: Icons.person, selected: photo != null, onTap: pickPhoto)),
@@ -71,7 +71,7 @@ class _TryOnScreenState extends ConsumerState<TryOnScreen> {
         const SizedBox(height: 6),
         const Text('Experimental: a real AI try-on needs an image-model key. Until then you get a flat-lay of the outfit.', style: TextStyle(color: C.grey, fontSize: 11)),
         const SizedBox(height: 14),
-        Text('Choose Outfit', style: serif(18)),
+        Text('Choose Outfit', style: heading(18)),
         const SizedBox(height: 8),
         SizedBox(
           height: 78,
@@ -80,14 +80,14 @@ class _TryOnScreenState extends ConsumerState<TryOnScreen> {
             itemBuilder: (_, i) => GestureDetector(
               onTap: () => setState(() { chosen = i; applied = false; }),
               child: Container(
-                padding: const EdgeInsets.all(3), decoration: BoxDecoration(borderRadius: BorderRadius.circular(22), border: Border.all(color: chosen == i ? C.green : Colors.transparent, width: 2)),
+                padding: const EdgeInsets.all(3), decoration: BoxDecoration(borderRadius: BorderRadius.circular(22), border: Border.all(color: chosen == i ? C.primary : Colors.transparent, width: 2)),
                 child: Row(children: [ItemTile(choices[i].of(Cat.top)!, size: 66), const SizedBox(width: 4), ItemTile(choices[i].of(Cat.bottom)!, size: 66)]),
               ),
             ),
           ),
         ),
         const SizedBox(height: 16),
-        GreenButton('Apply Outfit', onTap: choices.isEmpty ? null : () => setState(() => applied = true)),
+        PrimaryButton('Apply Outfit', onTap: choices.isEmpty ? null : () => setState(() => applied = true)),
       ]),
     );
   }

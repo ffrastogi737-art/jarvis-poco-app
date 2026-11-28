@@ -1,62 +1,70 @@
 import 'dart:io';
-import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
+import 'package:material_ui/material_ui.dart';
 import '../data/demo.dart';
 import '../theme.dart';
+import 'garment.dart';
 
-BoxDecoration cardDeco(BuildContext c, {double r = 22}) => BoxDecoration(
+BoxDecoration cardDeco(BuildContext c, {double r = 20}) => BoxDecoration(
       color: Theme.of(c).cardColor,
       borderRadius: BorderRadius.circular(r),
-      boxShadow: [BoxShadow(color: Colors.black.withValues(alpha: .07), blurRadius: 14, offset: const Offset(0, 5))],
+      border: Border.all(color: Theme.of(c).dividerColor),
+      boxShadow: [BoxShadow(color: Colors.black.withValues(alpha: .04), blurRadius: 16, offset: const Offset(0, 6))],
     );
 
-class GreenButton extends StatelessWidget {
+/// Filled indigo pill (primary action).
+class PrimaryButton extends StatelessWidget {
   final String label;
   final IconData? icon;
   final VoidCallback? onTap;
   final bool sparkle;
-  const GreenButton(this.label, {super.key, this.icon, this.onTap, this.sparkle = true});
+  const PrimaryButton(this.label, {super.key, this.icon, this.onTap, this.sparkle = true});
   @override
-  Widget build(BuildContext context) => GestureDetector(
-        onTap: () { HapticFeedback.lightImpact(); onTap?.call(); },
-        child: Container(
-          height: 52, width: double.infinity, alignment: Alignment.center,
-          decoration: BoxDecoration(gradient: greenGradient, borderRadius: BorderRadius.circular(30),
-              boxShadow: [BoxShadow(color: C.green.withValues(alpha: .3), blurRadius: 12, offset: const Offset(0, 5))]),
-          child: Row(mainAxisSize: MainAxisSize.min, children: [
-            if (icon != null) ...[Icon(icon, color: Colors.white, size: 20), const SizedBox(width: 8)],
-            Text(label, style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w600, fontSize: 16)),
-            if (sparkle) ...[const SizedBox(width: 8), const Icon(Icons.auto_awesome, color: C.gold, size: 18)],
-          ]),
+  Widget build(BuildContext context) => Semantics(
+        button: true,
+        child: GestureDetector(
+          onTap: onTap == null ? null : () { HapticFeedback.lightImpact(); onTap!(); },
+          child: Container(
+            height: 54, width: double.infinity, alignment: Alignment.center,
+            decoration: BoxDecoration(color: onTap == null ? C.primary.withValues(alpha: .45) : C.primary, borderRadius: BorderRadius.circular(30)),
+            child: Row(mainAxisSize: MainAxisSize.min, children: [
+              if (icon != null) ...[Icon(icon, color: Colors.white, size: 20), const SizedBox(width: 8)],
+              Flexible(child: Text(label, overflow: TextOverflow.ellipsis, style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w600, fontSize: 16))),
+              if (sparkle) ...[const SizedBox(width: 8), const Icon(Icons.auto_awesome, color: Colors.white, size: 18)],
+            ]),
+          ),
         ),
       );
 }
 
+/// Outlined indigo pill; filled when [selected].
 class Pill extends StatelessWidget {
   final String label;
   final bool selected;
   final VoidCallback? onTap;
   final IconData? icon;
-  const Pill(this.label, {super.key, this.selected = false, this.onTap, this.icon});
+  final double height;
+  const Pill(this.label, {super.key, this.selected = false, this.onTap, this.icon, this.height = 40});
   @override
   Widget build(BuildContext context) => GestureDetector(
         onTap: onTap,
         child: Container(
-          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
+          height: height, alignment: Alignment.center,
+          padding: const EdgeInsets.symmetric(horizontal: 16),
           decoration: BoxDecoration(
-            color: selected ? C.green : Theme.of(context).cardColor,
-            borderRadius: BorderRadius.circular(30),
-            border: Border.all(color: selected ? C.green : C.grey.withValues(alpha: .25)),
+            color: selected ? C.primary : Theme.of(context).cardColor,
+            borderRadius: BorderRadius.circular(40),
+            border: Border.all(color: C.primary.withValues(alpha: selected ? 1 : .55), width: 1.4),
           ),
           child: Row(mainAxisSize: MainAxisSize.min, children: [
-            if (icon != null) ...[Icon(icon, size: 16, color: selected ? Colors.white : C.green), const SizedBox(width: 6)],
-            Flexible(child: Text(label, maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 13, fontWeight: FontWeight.w500, color: selected ? Colors.white : null))),
+            if (icon != null) ...[Icon(icon, size: 18, color: selected ? Colors.white : C.primary), const SizedBox(width: 8)],
+            Flexible(child: Text(label, maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 14, fontWeight: FontWeight.w600, color: selected ? Colors.white : C.primary))),
           ]),
         ),
       );
 }
 
-/// Placeholder "photo" for a clothing item (real photos arrive in Phase 2).
+/// Item "photo": the user's photo, or a drawn garment on a soft background.
 class ItemTile extends StatelessWidget {
   final Item item;
   final double size;
@@ -64,26 +72,17 @@ class ItemTile extends StatelessWidget {
   const ItemTile(this.item, {super.key, this.size = 56, this.showFav = false});
   @override
   Widget build(BuildContext context) {
-    final light = item.color.computeLuminance() > .5;
+    final dark = Theme.of(context).brightness == Brightness.dark;
     return Container(
-      width: size, height: size,
-      decoration: BoxDecoration(
-        color: Theme.of(context).cardColor, borderRadius: BorderRadius.circular(size * .28),
-        boxShadow: [BoxShadow(color: Colors.black.withValues(alpha: .06), blurRadius: 8, offset: const Offset(0, 3))],
-      ),
-      child: Stack(alignment: Alignment.center, children: [
+      width: size, height: size, clipBehavior: Clip.antiAlias,
+      decoration: BoxDecoration(color: dark ? const Color(0xFF22242E) : C.soft, borderRadius: BorderRadius.circular(size * .2)),
+      child: Stack(fit: StackFit.expand, children: [
         if (item.imagePath.isNotEmpty)
-          ClipRRect(borderRadius: BorderRadius.circular(size * .28), child: Image.file(File(item.imagePath), width: size, height: size, fit: BoxFit.cover, cacheWidth: 300,
-              errorBuilder: (_, _, _) => Icon(item.icon, color: C.grey)))
-        else Container(
-          width: size * .62, height: size * .62,
-          decoration: BoxDecoration(color: item.color, borderRadius: BorderRadius.circular(size * .18),
-              border: light ? Border.all(color: C.grey.withValues(alpha: .25)) : null),
-          child: Icon(item.icon, size: size * .36, color: light ? C.grey : Colors.white70),
-        ),
+          Image.file(File(item.imagePath), fit: BoxFit.cover, cacheWidth: 400, errorBuilder: (_, _, _) => Padding(padding: EdgeInsets.all(size * .12), child: GarmentArt(item)))
+        else
+          Padding(padding: EdgeInsets.all(size * .1), child: GarmentArt(item)),
         if (showFav)
-          Positioned(right: 6, bottom: 6,
-              child: Icon(item.fav ? Icons.favorite : Icons.favorite_border, size: 15, color: item.fav ? Colors.redAccent : C.grey)),
+          Positioned(right: 6, bottom: 6, child: Icon(item.fav ? Icons.favorite : Icons.favorite_border, size: 15, color: item.fav ? Colors.redAccent : C.grey)),
       ]),
     );
   }
@@ -110,10 +109,10 @@ class Tag extends StatelessWidget {
   @override
   Widget build(BuildContext context) => Container(
         padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
-        decoration: BoxDecoration(color: C.green.withValues(alpha: .08), borderRadius: BorderRadius.circular(20)),
+        decoration: BoxDecoration(color: C.tint, borderRadius: BorderRadius.circular(20)),
         child: Row(mainAxisSize: MainAxisSize.min, children: [
-          const Icon(Icons.check, size: 13, color: C.green), const SizedBox(width: 4),
-          Flexible(child: Text(label, style: const TextStyle(fontSize: 12, color: C.green, fontWeight: FontWeight.w500))),
+          const Icon(Icons.check, size: 13, color: C.primary), const SizedBox(width: 4),
+          Flexible(child: Text(label, style: const TextStyle(fontSize: 12, color: C.primary, fontWeight: FontWeight.w600))),
         ]),
       );
 }
@@ -124,8 +123,8 @@ class Heading extends StatelessWidget {
   const Heading(this.title, {super.key, this.sub});
   @override
   Widget build(BuildContext context) => Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-        Text(title, style: serif(28)),
-        if (sub != null) Text(sub!, style: const TextStyle(color: C.grey, fontSize: 13)),
+        Text(title, style: heading(30, w: FontWeight.w500)),
+        if (sub != null && sub!.isNotEmpty) Text(sub!, style: const TextStyle(color: C.grey, fontSize: 13)),
       ]);
 }
 
@@ -146,19 +145,14 @@ class _ShimmerState extends State<Shimmer> with SingleTickerProviderStateMixin {
         animation: c,
         builder: (_, _) => Container(
           height: widget.h,
-          decoration: BoxDecoration(
-              color: Color.lerp(C.grey.withValues(alpha: .1), C.grey.withValues(alpha: .25), c.value),
-              borderRadius: BorderRadius.circular(18)),
+          decoration: BoxDecoration(color: Color.lerp(C.soft, C.line, c.value), borderRadius: BorderRadius.circular(16)),
         ),
       );
 }
 
-Widget page(Widget child) => Padding(padding: const EdgeInsets.symmetric(horizontal: 16), child: child);
-
 void go(BuildContext c, Widget w) => Navigator.of(c).push(PageRouteBuilder(
       pageBuilder: (_, a, _) => FadeTransition(
           opacity: a,
-          child: SlideTransition(
-              position: Tween(begin: const Offset(0, .04), end: Offset.zero).animate(a), child: w)),
+          child: SlideTransition(position: Tween(begin: const Offset(0, .04), end: Offset.zero).animate(a), child: w)),
       transitionDuration: const Duration(milliseconds: 250),
     ));

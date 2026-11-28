@@ -69,9 +69,9 @@ class _StylistScreenState extends ConsumerState<StylistScreen> {
       Padding(
         padding: const EdgeInsets.fromLTRB(16, 16, 16, 8),
         child: Row(children: [
-          const Icon(Icons.auto_awesome, color: C.gold), const SizedBox(width: 8),
+          const Icon(Icons.auto_awesome, color: C.accent), const SizedBox(width: 8),
           Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-            Text('AI Personal Stylist', style: serif(22)),
+            Text('AI Personal Stylist', style: heading(22)),
             const Row(children: [Icon(Icons.circle, size: 8, color: Colors.green), SizedBox(width: 4), Flexible(child: Text('Online • Your Fashion Assistant', overflow: TextOverflow.ellipsis, style: TextStyle(color: C.grey, fontSize: 12)))]),
           ])),
         ]),
@@ -80,7 +80,7 @@ class _StylistScreenState extends ConsumerState<StylistScreen> {
         child: ListView(controller: scroll, padding: const EdgeInsets.all(16), children: [
           for (final m in msgs) ...[
             if (m.user)
-              Align(alignment: Alignment.centerRight, child: Container(margin: const EdgeInsets.only(bottom: 14), padding: const EdgeInsets.all(12), decoration: BoxDecoration(color: C.green, borderRadius: BorderRadius.circular(18)), child: Text(m.text, style: const TextStyle(color: Colors.white))))
+              Align(alignment: Alignment.centerRight, child: Container(margin: const EdgeInsets.only(bottom: 14), padding: const EdgeInsets.all(12), decoration: BoxDecoration(color: C.primary, borderRadius: BorderRadius.circular(18)), child: Text(m.text, style: const TextStyle(color: Colors.white))))
             else ...[
               Padding(padding: const EdgeInsets.only(bottom: 10), child: Text(m.text)),
               if (m.outfit != null)
@@ -100,9 +100,9 @@ class _StylistScreenState extends ConsumerState<StylistScreen> {
       Padding(
         padding: const EdgeInsets.all(12),
         child: Row(children: [
-          Expanded(child: Container(padding: const EdgeInsets.symmetric(horizontal: 16), decoration: cardDeco(context, r: 30), child: TextField(controller: input, onSubmitted: (_) => send(), textInputAction: TextInputAction.send, decoration: const InputDecoration(hintText: 'Ask anything about style...', border: InputBorder.none)))),
+          Expanded(child: Container(padding: const EdgeInsets.symmetric(horizontal: 16), decoration: cardDeco(context, r: 30), child: TextField(controller: input, onSubmitted: (_) => send(), textInputAction: TextInputAction.send, decoration: const InputDecoration(hintText: 'Ask anything about style...', border: InputBorder.none, filled: false)))),
           const SizedBox(width: 8),
-          GestureDetector(onTap: send, child: const CircleAvatar(radius: 24, backgroundColor: C.green, child: Icon(Icons.arrow_forward, color: Colors.white))),
+          GestureDetector(onTap: send, child: const CircleAvatar(radius: 24, backgroundColor: C.primary, child: Icon(Icons.arrow_forward, color: Colors.white))),
         ]),
       ),
     ]);

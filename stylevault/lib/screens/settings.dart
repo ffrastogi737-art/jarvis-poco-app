@@ -62,9 +62,9 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
 
   @override
   Widget build(BuildContext context) => Scaffold(
-        appBar: AppBar(title: Text('Settings', style: serif(22))),
+        appBar: AppBar(title: Text('Settings', style: heading(22))),
         body: ListView(padding: const EdgeInsets.all(16), children: [
-          Text('AI Stylist (optional)', style: serif(18)),
+          Text('AI Stylist (optional)', style: heading(18)),
           const SizedBox(height: 4),
           const Text('Works without a key. Add your own Claude API key to get more natural chat replies (billed to your account). Stored encrypted on this phone.', style: TextStyle(color: C.grey, fontSize: 12)),
           const SizedBox(height: 8),
@@ -87,11 +87,11 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                 }))),
           ]),
           const SizedBox(height: 24),
-          Text('Your data', style: serif(18)),
+          Text('Your data', style: heading(18)),
           const SizedBox(height: 8),
-          ListTile(leading: const Icon(Icons.upload_file, color: C.green), title: const Text('Back up wardrobe'), subtitle: const Text('Zip of all items, photos and saved looks'), onTap: backup),
-          ListTile(leading: const Icon(Icons.download, color: C.green), title: const Text('Restore from backup'), onTap: restore),
-          ListTile(leading: const Icon(Icons.cleaning_services_outlined, color: C.green), title: const Text('Clear demo data'), onTap: () async { await ref.read(wardrobeProvider.notifier).clearDemo(); say('Demo items removed'); }),
+          ListTile(leading: const Icon(Icons.upload_file, color: C.primary), title: const Text('Back up wardrobe'), subtitle: const Text('Zip of all items, photos and saved looks'), onTap: backup),
+          ListTile(leading: const Icon(Icons.download, color: C.primary), title: const Text('Restore from backup'), onTap: restore),
+          ListTile(leading: const Icon(Icons.cleaning_services_outlined, color: C.primary), title: const Text('Clear demo data'), onTap: () async { await ref.read(wardrobeProvider.notifier).clearDemo(); say('Demo items removed'); }),
           const SizedBox(height: 16),
           const Text('Theme follows your phone (light / dark).', style: TextStyle(color: C.grey, fontSize: 12)),
         ]),

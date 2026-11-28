@@ -70,16 +70,34 @@ void main() {
       Navigator.of(t.element(find.byType(Scaffold).last)).pop();
       await t.pump(const Duration(milliseconds: 400));
     }
-    await open('AI Generator', back: false);
+    await t.pump(const Duration(milliseconds: 100)); // let the wardrobe load
+    // My Closet
+    expect(find.text('Explore by Collection'), findsOneWidget);
+    expect(find.textContaining('Your wardrobe is mostly'), findsOneWidget);
+    await t.tap(find.byKey(const Key('add-fab')));
+    await t.pump();
+    await t.pump(const Duration(milliseconds: 600));
+    expect(find.text('AI Scan'), findsOneWidget);
+    await pop();
+    await open('Casual', back: false); // collection filter
+    await open('Casual', back: false);
+    await t.enterText(find.byType(TextField).first, 'navy');
+    await t.pump();
+    expect(find.text('Navy Polo'), findsOneWidget);
+    await open('Navy Polo'); // opens edit screen
+    await open('Saved Outfits');
+    // Styling
+    await open('Styling', back: false);
+    expect(find.text("Your Today's Look"), findsOneWidget);
+    await open('Try another', back: false);
+    await open('I wore this', back: false);
+    await open('Create an Outfit', back: false);
     await open('Generate Outfit', back: false);
     await open('Try Another', back: false);
     await open('Mark as worn today', back: false);
     await pop();
     await pop();
-    await open('Occasions', back: false);
-    await open('Party', back: false);
-    await pop();
-    await pop();
+    await open('Party');
     await open('Try-On', back: false);
     await open('Apply Outfit', back: false);
     await pop();
@@ -88,8 +106,7 @@ void main() {
     await t.pump(const Duration(milliseconds: 600));
     expect(find.text('Back up wardrobe'), findsOneWidget);
     await pop();
-    await open('Try Another Look ✨', back: false);
-    for (final tab in ['Wardrobe', 'Planner', 'AI Stylist', 'Insights', 'Home']) {
+    for (final tab in ['Planner', 'Insights', 'Closet']) {
       await open(tab, back: false);
     }
     await open('AI Stylist', back: false);
@@ -99,7 +116,5 @@ void main() {
     await t.pump(const Duration(milliseconds: 600));
     expect(find.textContaining('Birthday look'), findsOneWidget);
     expect(find.text('From My Wardrobe'), findsOneWidget);
-    await open('Wardrobe', back: false);
-    await open('Add Clothing');
   });
 }

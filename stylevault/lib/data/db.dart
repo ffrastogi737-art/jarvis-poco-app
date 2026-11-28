@@ -15,7 +15,7 @@ Map<String, Object?> toRow(Item i) => {
       'colorHex': i.color.toARGB32(), 'colorName': i.colorName, 'pattern': i.pattern, 'formality': i.formality,
       'styles': _join(i.styles), 'occasions': _join(i.occasions), 'seasons': _join(i.seasons), 'sleeve': i.sleeve,
       'isFavourite': i.fav ? 1 : 0, 'timesWorn': i.timesWorn, 'lastWorn': i.lastWorn?.millisecondsSinceEpoch,
-      'isDemo': i.isDemo ? 1 : 0,
+      'isDemo': i.isDemo ? 1 : 0, 'isHidden': i.hidden ? 1 : 0,
     };
 
 Item fromRow(Map<String, Object?> r) {
@@ -24,23 +24,26 @@ Item fromRow(Map<String, Object?> r) {
       id: r['id'] as int, imagePath: r['imagePath'] as String, subType: r['subType'] as String, pattern: r['pattern'] as String,
       formality: r['formality'] as int, styles: _split(r['styles']), occasions: _split(r['occasions']), seasons: _split(r['seasons']),
       sleeve: r['sleeve'] as String, fav: r['isFavourite'] == 1, timesWorn: r['timesWorn'] as int,
-      lastWorn: r['lastWorn'] == null ? null : DateTime.fromMillisecondsSinceEpoch(r['lastWorn'] as int), isDemo: r['isDemo'] == 1);
+      lastWorn: r['lastWorn'] == null ? null : DateTime.fromMillisecondsSinceEpoch(r['lastWorn'] as int), isDemo: r['isDemo'] == 1, hidden: r['isHidden'] == 1);
 }
 
 Future<Database> openDb([String? path]) async => openDatabase(
       path ?? p.join(await getDatabasesPath(), 'stylevault.db'),
-      version: 2,
+      version: 3,
       onCreate: (db, _) async {
         await db.execute('''CREATE TABLE items(id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT, imagePath TEXT, category TEXT,
           subType TEXT, colorHex INTEGER, colorName TEXT, pattern TEXT, formality INTEGER, styles TEXT, occasions TEXT,
-          seasons TEXT, sleeve TEXT, isFavourite INTEGER, timesWorn INTEGER, lastWorn INTEGER, isDemo INTEGER,
+          seasons TEXT, sleeve TEXT, isFavourite INTEGER, timesWorn INTEGER, lastWorn INTEGER, isDemo INTEGER, isHidden INTEGER DEFAULT 0,
           createdAt INTEGER DEFAULT (strftime('%s','now')*1000))''');
         await _v2(db);
         for (final i in demoItems) {
           await db.insert('items', toRow(Item(i.name, i.colorName, i.cat, i.color, i.icon, fav: i.fav, isDemo: true)));
         }
       },
-      onUpgrade: (db, old, _) async { if (old < 2) await _v2(db); },
+      onUpgrade: (db, old, _) async {
+        if (old < 2) await _v2(db);
+        if (old < 3) await db.execute('ALTER TABLE items ADD COLUMN isHidden INTEGER DEFAULT 0');
+      },
     );
 
 Future<void> _v2(Database db) async {
@@ -63,6 +66,8 @@ class WardrobeNotifier extends AsyncNotifier<List<Item>> {
   Future<void> add(Item i) => _run((db) => db.insert('items', toRow(i)));
   Future<void> save(Item i) => _run((db) => db.update('items', toRow(i), where: 'id=?', whereArgs: [i.id]));
   Future<void> toggleFav(Item i) => save(i.copyWith(fav: !i.fav));
+  /// Hidden items (in the wash, lent out…) are skipped by the outfit engine.
+  Future<void> toggleHidden(Item i) => save(i.copyWith(hidden: !i.hidden));
   Future<void> delete(Item i) => _run((db) => db.delete('items', where: 'id=?', whereArgs: [i.id]));
   Future<void> markWorn(List<Item> items) => _run((db) async {
         final now = DateTime.now();
@@ -85,7 +90,8 @@ class SavedLook {
   final List<int> itemIds;
   final bool isSaved;
   final DateTime? wornOn;
-  const SavedLook(this.id, this.itemIds, this.isSaved, this.wornOn);
+  final String occasion, why;
+  const SavedLook(this.id, this.itemIds, this.isSaved, this.wornOn, {this.occasion = '', this.why = ''});
 }
 
 class LooksNotifier extends AsyncNotifier<List<SavedLook>> {
@@ -94,7 +100,8 @@ class LooksNotifier extends AsyncNotifier<List<SavedLook>> {
   Future<List<SavedLook>> _load(Database db) async => [
         for (final r in await db.query('looks'))
           SavedLook(r['id'] as int, (r['itemIds'] as String).split(',').map(int.parse).toList(), r['isSaved'] == 1,
-              r['wornOn'] == null ? null : DateTime.fromMillisecondsSinceEpoch(r['wornOn'] as int)),
+              r['wornOn'] == null ? null : DateTime.fromMillisecondsSinceEpoch(r['wornOn'] as int),
+              occasion: r['occasion'] as String? ?? '', why: r['explanation'] as String? ?? ''),
       ];
 
   Future<int> add(Outfit o, Request r, {bool worn = false}) async {

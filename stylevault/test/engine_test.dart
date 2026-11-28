@@ -76,6 +76,13 @@ void main() {
     });
   });
 
+  test('hidden items are never used; summary describes the mix', () {
+    final w = closet()..[0] = closet()[0].copyWith(hidden: true);
+    expect(eng().rank(w, req('Office', 22)).every((o) => o.of(Cat.top)!.name != 'Navy Shirt'), isTrue);
+    expect(styleSummary(closet()), contains('navy'));
+    expect(styleSummary([]), contains('Add your first'));
+  });
+
   test('Try Another never repeats and ends when exhausted', () {
     final s = LookSession(eng(), eng().rank(closet(), req('Office', 22)));
     final seen = <Outfit>{s.first()!};

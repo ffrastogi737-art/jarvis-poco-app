@@ -8,20 +8,20 @@ class Item {
   final Cat cat;
   final Color color;
   final IconData icon;
-  final bool fav, isDemo;
+  final bool fav, isDemo, hidden;
   final int formality, timesWorn;
   final List<String> styles, occasions, seasons;
   final DateTime? lastWorn;
   const Item(this.name, this.colorName, this.cat, this.color, this.icon,
       {this.fav = false, this.id, this.imagePath = '', this.subType = '', this.pattern = 'solid',
       this.sleeve = '', this.isDemo = false, this.formality = 3, this.timesWorn = 0,
-      this.styles = const ['Casual'], this.occasions = const [], this.seasons = const ['all'], this.lastWorn});
+      this.styles = const ['Casual'], this.occasions = const [], this.seasons = const ['all'], this.lastWorn, this.hidden = false});
 
-  Item copyWith({String? name, String? colorName, String? subType, Cat? cat, Color? color, bool? fav, List<String>? styles, String? sleeve, int? timesWorn, DateTime? lastWorn}) =>
+  Item copyWith({String? name, String? colorName, String? subType, Cat? cat, Color? color, bool? fav, List<String>? styles, String? sleeve, int? timesWorn, DateTime? lastWorn, bool? hidden}) =>
       Item(name ?? this.name, colorName ?? this.colorName, cat ?? this.cat, color ?? this.color, catIcon[cat ?? this.cat]!,
           fav: fav ?? this.fav, id: id, imagePath: imagePath, subType: subType ?? this.subType, pattern: pattern,
           sleeve: sleeve ?? this.sleeve, isDemo: isDemo, formality: formality, timesWorn: timesWorn ?? this.timesWorn,
-          styles: styles ?? this.styles, occasions: occasions, seasons: seasons, lastWorn: lastWorn ?? this.lastWorn);
+          styles: styles ?? this.styles, occasions: occasions, seasons: seasons, lastWorn: lastWorn ?? this.lastWorn, hidden: hidden ?? this.hidden);
 }
 
 const catIcon = {
