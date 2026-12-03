@@ -41,7 +41,7 @@ jobs:
             exit 1
           fi
           # The Gemini key is stored as a Supabase secret, so the function can read it with Deno.env.get.
-          supabase secrets set --project-ref "$PROJECT_REF" "GEMINI_API_KEY=$GEMINI_API_KEY"
+          supabase secrets set --yes --project-ref "$PROJECT_REF" "GEMINI_API_KEY=$GEMINI_API_KEY"
           # "--no-verify-jwt": the functions check the user's login themselves.
           supabase functions deploy gemini-proxy --project-ref "$PROJECT_REF" --no-verify-jwt
           supabase functions deploy delete-account --project-ref "$PROJECT_REF" --no-verify-jwt
