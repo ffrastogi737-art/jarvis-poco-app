@@ -32,8 +32,12 @@ jobs:
           PROJECT_REF: ${{ secrets.SUPABASE_PROJECT_REF }}
           GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
         run: |
+          # Shows only which secrets are visible to this run (never their values).
+          echo "SUPABASE_ACCESS_TOKEN: ${SUPABASE_ACCESS_TOKEN:+set}${SUPABASE_ACCESS_TOKEN:-MISSING}"
+          echo "SUPABASE_PROJECT_REF: ${PROJECT_REF:+set}${PROJECT_REF:-MISSING}"
+          echo "GEMINI_API_KEY: ${GEMINI_API_KEY:+set}${GEMINI_API_KEY:-MISSING}"
           if [ -z "$SUPABASE_ACCESS_TOKEN" ] || [ -z "$PROJECT_REF" ] || [ -z "$GEMINI_API_KEY" ]; then
-            echo "::error::Add the GitHub secrets SUPABASE_ACCESS_TOKEN, SUPABASE_PROJECT_REF and GEMINI_API_KEY (see stylevault/supabase/SETUP.md)"
+            echo "::error::Missing GitHub secret(s) — see the lines above, and stylevault/supabase/SETUP.md"
             exit 1
           fi
           # The Gemini key is stored as a Supabase secret, so the function can read it with Deno.env.get.
