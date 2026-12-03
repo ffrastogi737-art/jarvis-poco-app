@@ -3,7 +3,6 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:material_ui/material_ui.dart';
 import '../data/db.dart';
-import '../data/demo.dart';
 import '../engine/outfit_engine.dart';
 import '../theme.dart';
 import '../widgets/common.dart';
@@ -81,7 +80,7 @@ class _TryOnScreenState extends ConsumerState<TryOnScreen> {
               onTap: () => setState(() { chosen = i; applied = false; }),
               child: Container(
                 padding: const EdgeInsets.all(3), decoration: BoxDecoration(borderRadius: BorderRadius.circular(22), border: Border.all(color: chosen == i ? C.primary : Colors.transparent, width: 2)),
-                child: Row(children: [ItemTile(choices[i].of(Cat.top)!, size: 66), const SizedBox(width: 4), ItemTile(choices[i].of(Cat.bottom)!, size: 66)]),
+                child: Row(children: [ItemTile(choices[i].primary!, size: 66), if (choices[i].secondary != null) ...[const SizedBox(width: 4), ItemTile(choices[i].secondary!, size: 66)]]),
               ),
             ),
           ),

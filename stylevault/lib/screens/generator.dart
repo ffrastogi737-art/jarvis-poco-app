@@ -1,6 +1,7 @@
 import 'dart:math';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
+import '../backend/profile.dart';
 import '../data/db.dart';
 import '../engine/outfit_engine.dart';
 import '../services/weather.dart';

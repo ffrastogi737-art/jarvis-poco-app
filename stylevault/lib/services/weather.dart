@@ -27,24 +27,27 @@ class Weather {
   }
 }
 
-// shortcut: fixed Dehradun coordinates instead of device GPS; add geolocator when you travel a lot.
-const _url = 'https://api.open-meteo.com/v1/forecast?latitude=30.3165&longitude=78.0322'
-    '&current=temperature_2m,weather_code&daily=temperature_2m_max&forecast_days=7&timezone=auto';
+Uri _url(double lat, double lon) => Uri.https('api.open-meteo.com', '/v1/forecast', {
+      'latitude': lat.toStringAsFixed(4), 'longitude': lon.toStringAsFixed(4),
+      'current': 'temperature_2m,weather_code', 'daily': 'temperature_2m_max', 'forecast_days': '7', 'timezone': 'auto',
+    });
 
-/// Cached for 1 hour; falls back to the last cached value (any age), then to a default, when offline.
-Future<Weather> loadWeather() async {
+/// Weather for the user's own city (from their profile). Cached 1 hour per place; falls back to the last cached
+/// value (any age), then to a default, when offline. Cache keys are per place, so changing city never shows old weather.
+Future<Weather> loadWeather(double lat, double lon, {http.Client? client}) async {
   final prefs = await SharedPreferences.getInstance();
-  final cached = prefs.getString('wx'), ts = prefs.getInt('wx_ts') ?? 0;
+  final k = 'wx_${lat.toStringAsFixed(2)}_${lon.toStringAsFixed(2)}';
+  final cached = prefs.getString(k), ts = prefs.getInt('${k}_ts') ?? 0;
   Weather? old;
   if (cached != null) {
     try { old = Weather.parse(jsonDecode(cached)); } catch (_) {}
   }
   if (old != null && DateTime.now().millisecondsSinceEpoch - ts < 3600000) return old;
   try {
-    final r = await http.get(Uri.parse(_url)).timeout(const Duration(seconds: 8));
+    final r = await (client ?? http.Client()).get(_url(lat, lon)).timeout(const Duration(seconds: 8));
     final w = Weather.parse(jsonDecode(r.body));
-    await prefs.setString('wx', r.body);
-    await prefs.setInt('wx_ts', DateTime.now().millisecondsSinceEpoch);
+    await prefs.setString(k, r.body);
+    await prefs.setInt('${k}_ts', DateTime.now().millisecondsSinceEpoch);
     return w;
   } catch (_) {
     return old ?? Weather.fallback;

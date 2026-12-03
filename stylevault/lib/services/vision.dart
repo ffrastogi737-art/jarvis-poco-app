@@ -3,7 +3,7 @@ import 'dart:typed_data';
 import 'dart:ui' as ui;
 import 'dart:ui' show Color;
 import 'package:google_mlkit_image_labeling/google_mlkit_image_labeling.dart';
-import '../data/demo.dart';
+import '../data/models.dart';
 
 const _names = <String, int>{
   'Navy': 0xFF1F2F55, 'Olive': 0xFF5B6B2E, 'Burgundy': 0xFF6E1A28, 'Rust': 0xFFB7410E,
@@ -54,6 +54,10 @@ Future<Color> dominantColor(String path) async {
 }
 
 const _kw = <(String, Cat, String)>[
+  ('dress shirt', Cat.top, 'shirt'), ('dress shoe', Cat.shoes, 'formal shoes'),
+  ('sherwani', Cat.ethnic, 'sherwani'), ('saree', Cat.ethnic, 'saree'), ('sari', Cat.ethnic, 'saree'), ('lehenga', Cat.ethnic, 'lehenga'),
+  ('anarkali', Cat.ethnic, 'anarkali'), ('salwar', Cat.ethnic, 'salwar suit'), ('jumpsuit', Cat.dress, 'jumpsuit'), ('gown', Cat.dress, 'gown'),
+  ('dress', Cat.dress, 'dress'), ('skirt', Cat.bottom, 'skirt'), ('heel', Cat.shoes, 'heels'), ('sandal', Cat.shoes, 'sandals'),
   ('polo', Cat.top, 'polo'), ('t-shirt', Cat.top, 't-shirt'), ('shirt', Cat.top, 'shirt'), ('sweater', Cat.top, 'sweater'),
   ('hoodie', Cat.top, 'hoodie'), ('jersey', Cat.top, 't-shirt'), ('sleeve', Cat.top, 'shirt'), ('kurta', Cat.top, 'kurta'),
   ('jeans', Cat.bottom, 'jeans'), ('trousers', Cat.bottom, 'trousers'), ('pants', Cat.bottom, 'trousers'), ('shorts', Cat.bottom, 'shorts'),

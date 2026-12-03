@@ -1,5 +1,7 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
+import '../backend/backend.dart';
+import '../backend/profile.dart';
 import '../data/db.dart';
 import '../engine/outfit_engine.dart';
 import '../services/ai.dart';
@@ -18,7 +20,7 @@ class ChatMsg {
 
 class ChatNotifier extends Notifier<List<ChatMsg>> {
   @override
-  List<ChatMsg> build() => const [ChatMsg(false, 'Hi Krishna! Ask me what to wear — e.g. "birthday party", "office meeting" or "kal shaadi hai".')];
+  List<ChatMsg> build() => [ChatMsg(false, 'Hi ${ref.read(profileProvider).value?.firstName ?? 'there'}! Ask me what to wear — e.g. "birthday party", "office meeting" or "kal shaadi hai".')];
 
   LookSession? _session; // on-device fallback for "another one"
   static final _refine = RegExp(r'\b(another|different|other|else|change|more|less|dusra|doosra|dusri|aur koi|koi aur|nahi|nhi|pasand)\b', caseSensitive: false);
@@ -26,20 +28,25 @@ class ChatNotifier extends Notifier<List<ChatMsg>> {
   Future<void> send(WidgetRef r, String q) async {
     q = q.trim();
     if (q.isEmpty) return;
+    final profile = ref.read(profileProvider).value ?? const UserProfile();
     String line(ChatMsg m) => m.user
-        ? 'Krishna: ${m.text}'
+        ? '${profile.firstName}: ${m.text}'
         : 'Stylist: ${m.text}${m.outfit == null ? '' : ' [suggested ids ${m.outfit!.items.map((i) => i.id).join(',')}: ${m.outfit!.items.map((i) => i.name).join(', ')}]'}';
     final history = [for (final m in state.skip(1).toList().reversed.take(10).toList().reversed) line(m)];
     final refine = _refine.hasMatch(q);
     state = [...state, ChatMsg(true, q)];
     final occ = parseOccasion(q), w = ref.read(wardrobeProvider).value ?? [], miss = missingFor(w);
+    if (RegExp(r'^\s*(hi+|hello|hey+|namaste|yo|good (morning|evening|afternoon))\b', caseSensitive: false).hasMatch(q) && occ == null) {
+      // A plain greeting needs no AI (and must not use up the free daily AI calls).
+      state = [...state, ChatMsg(false, "Hi ${profile.firstName}! 👋 Tell me where you're headed — office, a party, a date, a wedding — and I'll pick an outfit from your closet.")];
+      return;
+    }
     String? note;
-    final gem = await ref.read(geminiProvider.future);
-    if (gem != null) {
+    if (miss == null) {
       try {
         final wx = ref.read(weatherProvider).value ?? Weather.fallback;
-        final avoid = refine ? [for (final m in state) if (m.outfit != null) {for (final i in m.outfit!.items) ?i.id}] : <Set<int>>[];
-        final look = await gem.suggest(w, makeRequest(r, occ ?? 'Casual Outing'), wx, question: q, history: history, avoid: avoid);
+        final avoid = refine ? [for (final m in state) if (m.outfit != null) {for (final i in m.outfit!.items) ?i.id}] : <Set<String>>[];
+        final look = await ref.read(aiClientProvider).suggest(w, makeRequest(r, occ ?? 'Casual Outing'), wx, profile, question: q, history: history, avoid: avoid);
         state = [...state, ChatMsg(false, look.reply, look.outfit, true)];
         return;
       } catch (e) {
@@ -49,10 +56,6 @@ class ChatNotifier extends Notifier<List<ChatMsg>> {
     if (refine && occ == null && _session != null) {
       final o = _session!.next();
       state = [...state, ChatMsg(false, o == null ? "That's every combination I can make for this from your closet — add a few more pieces for new ideas." : 'No problem — how about this instead? ${o.why}', o, false, note)];
-      return;
-    }
-    if (RegExp(r'^\s*(hi+|hello|hey+|namaste|yo|good (morning|evening|afternoon))\b', caseSensitive: false).hasMatch(q) && occ == null) {
-      state = [...state, ChatMsg(false, "Hi Krishna! 👋 Tell me where you're headed — office, a party, a date, a wedding — and I'll pick an outfit from your closet.", null, false, note)];
       return;
     }
     if (miss != null) { state = [...state, ChatMsg(false, miss, null, false, note)]; return; }
@@ -120,7 +123,7 @@ class _StylistScreenState extends ConsumerState<StylistScreen> {
                   child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                     ItemRow(m.outfit!.items, size: 64),
                     const SizedBox(height: 10),
-                    Wrap(spacing: 8, runSpacing: 6, children: [const Tag('From My Wardrobe'), if (m.ai) const Tag('Gemini'), for (final t in m.outfit!.tags.take(3)) Tag(t)]),
+                    Wrap(spacing: 8, runSpacing: 6, children: [const Tag('From My Wardrobe'), if (m.ai) const Tag('AI Stylist'), for (final t in m.outfit!.tags.take(3)) Tag(t)]),
                   ]),
                 ),
             ],

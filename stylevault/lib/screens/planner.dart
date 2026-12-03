@@ -1,7 +1,6 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 import '../data/db.dart';
-import '../data/demo.dart';
 import '../engine/outfit_engine.dart';
 import '../services/weather.dart';
 import '../theme.dart';
@@ -50,7 +49,7 @@ class PlannerScreen extends ConsumerWidget {
             ),
           ),
           const Spacer(),
-          if (o != null) ...[ItemTile(o.of(Cat.top)!, size: 42), const SizedBox(width: 6), ItemTile(o.of(Cat.bottom)!, size: 42)]
+          if (o != null) ...[ItemTile(o.primary!, size: 42), if (o.secondary != null) ...[const SizedBox(width: 6), ItemTile(o.secondary!, size: 42)]]
           else const Text('Add clothes', style: TextStyle(fontSize: 11, color: C.grey)),
           IconButton(visualDensity: VisualDensity.compact, onPressed: o == null ? null : () => n.toggleLock(i), icon: Icon(d.locked ? Icons.lock : Icons.lock_open, size: 20, color: d.locked ? C.accent : C.grey)),
         ]),

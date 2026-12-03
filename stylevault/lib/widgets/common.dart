@@ -1,7 +1,7 @@
 import 'dart:io';
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
-import '../data/demo.dart';
+import '../data/models.dart';
 import '../theme.dart';
 import 'garment.dart';
 
@@ -109,10 +109,10 @@ class Tag extends StatelessWidget {
   @override
   Widget build(BuildContext context) => Container(
         padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
-        decoration: BoxDecoration(color: C.tint, borderRadius: BorderRadius.circular(20)),
+        decoration: BoxDecoration(color: context.tint, borderRadius: BorderRadius.circular(20)),
         child: Row(mainAxisSize: MainAxisSize.min, children: [
-          const Icon(Icons.check, size: 13, color: C.primary), const SizedBox(width: 4),
-          Flexible(child: Text(label, style: const TextStyle(fontSize: 12, color: C.primary, fontWeight: FontWeight.w600))),
+          Icon(Icons.check, size: 13, color: context.onTint), const SizedBox(width: 4),
+          Flexible(child: Text(label, style: TextStyle(fontSize: 12, color: context.onTint, fontWeight: FontWeight.w600))),
         ]),
       );
 }
@@ -145,7 +145,7 @@ class _ShimmerState extends State<Shimmer> with SingleTickerProviderStateMixin {
         animation: c,
         builder: (_, _) => Container(
           height: widget.h,
-          decoration: BoxDecoration(color: Color.lerp(C.soft, C.line, c.value), borderRadius: BorderRadius.circular(16)),
+          decoration: BoxDecoration(color: Color.lerp(context.soft, Theme.of(context).dividerColor, c.value), borderRadius: BorderRadius.circular(16)),
         ),
       );
 }

@@ -32,3 +32,13 @@ ThemeData buildTheme(Brightness b) {
 /// Clean geometric sans for headings (screens use big, light-weight titles).
 TextStyle heading(double size, {Color? color, FontWeight w = FontWeight.w600}) =>
     GoogleFonts.plusJakartaSans(fontSize: size, fontWeight: w, color: color, letterSpacing: -.4);
+
+/// Surface colours that follow light/dark mode (the fixed C.soft / C.tint are light-only: dark text on them is fine,
+/// but theme-coloured text on them became unreadable in dark mode).
+extension Surfaces on BuildContext {
+  bool get isDark => Theme.of(this).brightness == Brightness.dark;
+  Color get soft => isDark ? const Color(0xFF22242E) : C.soft;
+  Color get tint => isDark ? const Color(0xFF262B4A) : C.tint;
+  /// Indigo that stays readable on [tint] in both modes.
+  Color get onTint => isDark ? C.accent : C.primary;
+}

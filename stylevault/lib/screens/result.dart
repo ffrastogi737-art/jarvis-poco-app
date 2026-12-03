@@ -19,7 +19,7 @@ class _ResultScreenState extends ConsumerState<ResultScreen> {
   LookSession? session;
   Outfit? outfit;
   String? message;
-  int? savedId;
+  String? savedId;
   bool worn = false;
   final shot = GlobalKey();
 

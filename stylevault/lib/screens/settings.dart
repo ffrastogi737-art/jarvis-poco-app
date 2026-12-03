@@ -1,17 +1,12 @@
-import 'dart:io';
-import 'package:file_picker/file_picker.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:path/path.dart' as p;
-import 'package:path_provider/path_provider.dart';
-import 'package:share_plus/share_plus.dart';
-import '../data/db.dart';
-import '../services/ai.dart';
-import '../services/backup.dart';
-import '../services/gemini.dart';
+import '../backend/backend.dart';
+import '../data/session.dart';
+import '../data/sync.dart';
 import '../theme.dart';
 import '../widgets/common.dart';
 
+/// Account, plan, sync, logout and "Delete account & all data" (required by Google Play).
 class SettingsScreen extends ConsumerStatefulWidget {
   const SettingsScreen({super.key});
   @override
@@ -19,90 +14,164 @@ class SettingsScreen extends ConsumerStatefulWidget {
 }
 
 class _SettingsScreenState extends ConsumerState<SettingsScreen> {
-  final key = TextEditingController();
-  bool hasKey = false;
+  bool busy = false;
 
-  @override
-  void initState() {
-    super.initState();
-    readAiKey().then((k) { if (mounted) setState(() => hasKey = k != null && k.isNotEmpty); });
+  void say(String m) {
+    if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(m)));
   }
 
-  @override
-  void dispose() { key.dispose(); super.dispose(); }
+  Future<bool> _confirm(String title, String body, String action, {bool danger = false}) async =>
+      await showDialog<bool>(
+        context: context,
+        builder: (c) => AlertDialog(
+          title: Text(title), content: Text(body),
+          actions: [
+            TextButton(onPressed: () => Navigator.pop(c, false), child: const Text('Cancel')),
+            TextButton(onPressed: () => Navigator.pop(c, true), child: Text(action, style: TextStyle(color: danger ? Colors.redAccent : null))),
+          ],
+        ),
+      ) ??
+      false;
 
-  void say(String m) => ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(m)));
-
-  Future<void> run(String fail, Future<void> Function() f) async {
-    try { await f(); } catch (e) { say('$fail: $e'); }
+  Future<void> _syncNow() async {
+    setState(() => busy = true);
+    final ok = await ref.read(syncProvider.notifier).syncNow(full: true);
+    if (mounted) setState(() => busy = false);
+    say(ok ? 'Everything is backed up ✓' : 'Could not sync: ${ref.read(syncProvider).error ?? 'check your internet'}');
   }
 
-  Future<void> backup() => run('Backup failed', () async {
-        final db = await ref.read(dbProvider.future);
-        final d = DateTime.now();
-        final f = File(p.join((await getTemporaryDirectory()).path, 'stylevault_backup_${d.year}${d.month.toString().padLeft(2, '0')}${d.day.toString().padLeft(2, '0')}.zip'));
-        await f.writeAsBytes(await buildBackupZip(db));
-        await SharePlus.instance.share(ShareParams(files: [XFile(f.path)], text: 'StyleVault backup'));
-      });
+  Future<void> _logout() async {
+    setState(() => busy = true);
+    try {
+      final sync = ref.read(syncProvider.notifier);
+      if (await sync.pending() > 0) await sync.syncNow(); // last attempt to upload edits made offline
+      final left = await sync.pending();
+      if (left > 0 && !await _confirm('Unsynced changes', '$left change${left == 1 ? '' : 's'} could not be uploaded yet (no internet?). Logging out now will lose them.', 'Log out anyway', danger: true)) {
+        return;
+      }
+      if (!mounted) return;
+      await ref.read(sessionProvider).end();
+      if (mounted) Navigator.of(context).popUntil((r) => r.isFirst);
+    } catch (e) {
+      say('Could not log out: $e');
+    } finally {
+      if (mounted) setState(() => busy = false);
+    }
+  }
 
-  Future<void> restore() => run('Restore failed', () async {
-        final r = await FilePicker.pickFiles(type: FileType.custom, allowedExtensions: ['zip']);
-        if (r.isEmpty || r.first.path == null) return;
-        if (!mounted) return;
-        final ok = await showDialog<bool>(context: context, builder: (c) => AlertDialog(
-              title: const Text('Replace wardrobe?'), content: const Text('This replaces your current wardrobe and saved looks with the backup.'),
-              actions: [TextButton(onPressed: () => Navigator.pop(c, false), child: const Text('Cancel')), TextButton(onPressed: () => Navigator.pop(c, true), child: const Text('Restore'))]));
-        if (ok != true) return;
-        final db = await ref.read(dbProvider.future);
-        final n = await restoreBackupZip(db, await File(r.first.path!).readAsBytes(), p.join((await getApplicationDocumentsDirectory()).path, 'clothes'));
-        ref.invalidate(wardrobeProvider);
-        ref.invalidate(looksProvider);
-        ref.invalidate(planProvider);
-        say('Restored $n items');
-      });
+  Future<void> _deleteAccount() async {
+    final ok = await showDialog<bool>(context: context, builder: (_) => const _DeleteDialog());
+    if (ok != true || !mounted) return;
+    setState(() => busy = true);
+    try {
+      await ref.read(backendProvider).deleteAccount();
+      await ref.read(sessionProvider).end();
+      if (mounted) Navigator.of(context).popUntil((r) => r.isFirst);
+    } catch (e) {
+      say('Could not delete your account: $e. Nothing was lost — please try again.');
+    } finally {
+      if (mounted) setState(() => busy = false);
+    }
+  }
+
+  String _syncText(SyncStatus s) => switch (s.phase) {
+        SyncPhase.syncing => 'Syncing…',
+        SyncPhase.error => 'Last sync failed — will retry automatically',
+        SyncPhase.idle => s.lastSync == null ? 'Waiting for first sync' : 'Backed up to your account ✓',
+      };
 
   @override
-  Widget build(BuildContext context) => Scaffold(
-        appBar: AppBar(title: Text('Settings', style: heading(22))),
-        body: ListView(padding: const EdgeInsets.all(16), children: [
-          Text('Gemini AI', style: heading(18)),
-          const SizedBox(height: 4),
-          Text(hasKey ? 'Using the Gemini key saved on this phone.' : geminiEnvKey.isNotEmpty ? 'Using the Gemini key built into this APK (GEMINI_API_KEY).' : 'No Gemini key: photo tagging and outfits run on-device.', style: const TextStyle(color: C.primary, fontSize: 12, fontWeight: FontWeight.w600)),
-          const SizedBox(height: 4),
-          const Text('Gemini tags new photos and builds Today\'s Look and chat outfits from your own wardrobe. A key saved here overrides the built-in one and is stored encrypted on this phone.', style: TextStyle(color: C.grey, fontSize: 12)),
-          const SizedBox(height: 8),
-          TextField(controller: key, obscureText: true, decoration: InputDecoration(labelText: hasKey ? 'Key saved — enter a new one to replace' : 'Gemini API key')),
-          const SizedBox(height: 8),
-          Row(children: [
-            Expanded(child: Pill('Save key', icon: Icons.lock_outline, onTap: () => run('Could not save', () async {
-                  if (key.text.trim().isEmpty) return;
-                  await writeAiKey(key.text.trim());
-                  ref.invalidate(geminiProvider);
-                  key.clear();
-                  setState(() => hasKey = true);
-                  say('Key saved');
-                }))),
-            const SizedBox(width: 8),
-            Expanded(child: Pill('Remove key', onTap: () => run('Could not remove', () async {
-                  await writeAiKey(null);
-                  ref.invalidate(geminiProvider);
-                  setState(() => hasKey = false);
-                }))),
+  Widget build(BuildContext context) {
+    final user = ref.watch(authUserProvider).value, profile = ref.watch(profileProvider).value;
+    final plan = ref.watch(entitlementProvider), sync = ref.watch(syncProvider);
+    return Scaffold(
+      appBar: AppBar(title: Text('Settings', style: heading(22))),
+      body: ListView(padding: const EdgeInsets.all(16), children: [
+        Text('Account', style: heading(18)),
+        const SizedBox(height: 8),
+        Container(
+          padding: const EdgeInsets.all(14), decoration: cardDeco(context),
+          child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            Row(children: [
+              CircleAvatar(backgroundColor: C.primary, child: Text(profile?.initial ?? '?', style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w700))),
+              const SizedBox(width: 12),
+              Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                Text(profile?.displayName ?? '', style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 16)),
+                Text(user?.email ?? 'Signed in', key: const Key('account-email'), style: const TextStyle(color: C.grey, fontSize: 13)),
+              ])),
+            ]),
+            const Divider(height: 26),
+            Row(children: [
+              Icon(Icons.workspace_premium, color: context.onTint, size: 20), const SizedBox(width: 8),
+              Expanded(child: plan.when(
+                data: (e) => Text(e?.label(DateTime.now()) ?? 'Plan unavailable', key: const Key('plan-label'), style: const TextStyle(fontWeight: FontWeight.w600)),
+                loading: () => const Text('Checking your plan…', style: TextStyle(color: C.grey)),
+                error: (_, _) => const Text('Plan unavailable (offline)', style: TextStyle(color: C.grey)),
+              )),
+            ]),
+            if (plan.value?.unlimited(DateTime.now()) == false)
+              const Padding(padding: EdgeInsets.only(top: 6), child: Text('Upgrade to Pro for unlimited AI styling — subscriptions are coming soon.', style: TextStyle(color: C.grey, fontSize: 12))),
+            if (profile != null) ...[
+              const Divider(height: 26),
+              Text('${profile.city.isEmpty ? 'No city' : profile.city} · ${profile.gender == 'men' ? 'Men' : profile.gender == 'women' ? 'Women' : 'Other'} wardrobe · ${profile.styleIdentity}', style: const TextStyle(color: C.grey, fontSize: 13)),
+            ],
           ]),
-          const SizedBox(height: 8),
-          Pill('Test Gemini', icon: Icons.wifi_tethering, onTap: () async {
-            final g = await ref.read(geminiProvider.future);
-            if (g == null) { say('No Gemini key set — paste one above or build with GEMINI_API_KEY.'); return; }
-            try { await g.ping(); say('Gemini works ✓ (model ${g.modelInUse})'); } catch (e) { say('$e'); }
-          }),
-          const SizedBox(height: 24),
-          Text('Your data', style: heading(18)),
-          const SizedBox(height: 8),
-          ListTile(leading: const Icon(Icons.upload_file, color: C.primary), title: const Text('Back up wardrobe'), subtitle: const Text('Zip of all items, photos and saved looks'), onTap: backup),
-          ListTile(leading: const Icon(Icons.download, color: C.primary), title: const Text('Restore from backup'), onTap: restore),
-          ListTile(leading: const Icon(Icons.cleaning_services_outlined, color: C.primary), title: const Text('Clear demo data'), onTap: () async { await ref.read(wardrobeProvider.notifier).clearDemo(); say('Demo items removed'); }),
-          const SizedBox(height: 16),
-          const Text('Theme follows your phone (light / dark).', style: TextStyle(color: C.grey, fontSize: 12)),
+        ),
+        const SizedBox(height: 22),
+        Text('Your data', style: heading(18)),
+        const SizedBox(height: 4),
+        ListTile(
+          contentPadding: EdgeInsets.zero, leading: Icon(Icons.cloud_done_outlined, color: context.onTint),
+          title: Text(_syncText(sync)), subtitle: const Text('Your wardrobe and photos are saved privately to your account and work offline.'),
+          trailing: TextButton(onPressed: busy ? null : _syncNow, child: const Text('Sync now')),
+        ),
+        const SizedBox(height: 22),
+        PrimaryButton('Log out', icon: Icons.logout, sparkle: false, onTap: busy ? null : _logout),
+        const SizedBox(height: 28),
+        Text('Danger zone', style: heading(18, color: Colors.redAccent)),
+        const SizedBox(height: 8),
+        OutlinedButton.icon(
+          onPressed: busy ? null : _deleteAccount,
+          icon: const Icon(Icons.delete_forever_outlined),
+          label: const Text('Delete Account & All Data'),
+          style: OutlinedButton.styleFrom(foregroundColor: Colors.redAccent, side: const BorderSide(color: Colors.redAccent), minimumSize: const Size.fromHeight(52), shape: const StadiumBorder()),
+        ),
+        const Padding(padding: EdgeInsets.only(top: 8), child: Text('Deletes your login, wardrobe, photos, looks and plans from this phone and our servers.', style: TextStyle(color: C.grey, fontSize: 12))),
+        const SizedBox(height: 24),
+        const Text('Theme follows your phone (light / dark).', style: TextStyle(color: C.grey, fontSize: 12)),
+      ]),
+    );
+  }
+}
+
+/// Owns its text controller, so it is disposed only after the dialog has fully gone.
+class _DeleteDialog extends StatefulWidget {
+  const _DeleteDialog();
+  @override
+  State<_DeleteDialog> createState() => _DeleteDialogState();
+}
+
+class _DeleteDialogState extends State<_DeleteDialog> {
+  final controller = TextEditingController();
+
+  @override
+  void dispose() { controller.dispose(); super.dispose(); }
+
+  @override
+  Widget build(BuildContext context) => AlertDialog(
+        title: const Text('Delete account & all data?'),
+        content: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
+          const Text('This permanently deletes your login, your wardrobe, all photos, saved looks and plans — from this phone AND from our servers. It cannot be undone.'),
+          const SizedBox(height: 14),
+          const Text('Type DELETE to confirm:', style: TextStyle(fontWeight: FontWeight.w600)),
+          TextField(controller: controller, autofocus: true, textCapitalization: TextCapitalization.characters, onChanged: (_) => setState(() {})),
         ]),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(context, false), child: const Text('Cancel')),
+          TextButton(
+            onPressed: controller.text.trim().toUpperCase() == 'DELETE' ? () => Navigator.pop(context, true) : null,
+            child: const Text('Delete everything', style: TextStyle(color: Colors.redAccent)),
+          ),
+        ],
       );
 }

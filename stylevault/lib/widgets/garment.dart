@@ -1,7 +1,7 @@
 import 'package:material_ui/material_ui.dart';
-import '../data/demo.dart';
+import '../data/models.dart';
 
-enum Kind { tee, shirt, sweater, kurta, trousers, jeans, shorts, jacket, sneaker, loafer, watch, sunglasses, belt, bag }
+enum Kind { tee, shirt, sweater, kurta, trousers, jeans, shorts, jacket, sneaker, loafer, watch, sunglasses, belt, bag, dress, ethnic }
 
 Kind kindOf(Item i) {
   final t = '${i.subType} ${i.name}'.toLowerCase();
@@ -12,6 +12,8 @@ Kind kindOf(Item i) {
     Cat.outer => Kind.jacket,
     Cat.shoes => has(['sneaker', 'trainer', 'sport']) ? Kind.sneaker : Kind.loafer,
     Cat.accessory => has(['watch']) ? Kind.watch : has(['glass']) ? Kind.sunglasses : has(['belt']) ? Kind.belt : Kind.bag,
+    Cat.dress => Kind.dress,
+    Cat.ethnic => Kind.ethnic,
   };
 }
 
@@ -80,6 +82,13 @@ class _GarmentPainter extends CustomPainter {
       case Kind.belt:
         canvas.drawRRect(RRect.fromLTRBR(6, 44, 94, 56, const Radius.circular(3)), fill);
         canvas.drawRect(const Rect.fromLTWH(22, 41, 14, 18), Paint()..color = const Color(0xFFC9A24A)..style = PaintingStyle.stroke..strokeWidth = 2.5);
+      case Kind.dress:
+        draw(poly([36, 10, 44, 10, 50, 20, 56, 10, 64, 10, 62, 40, 80, 92, 20, 92, 38, 40]));
+        canvas.drawLine(const Offset(38, 40), const Offset(62, 40), detail);
+      case Kind.ethnic:
+        draw(poly([30, 74, 70, 74, 68, 94, 54, 94, 50, 82, 46, 94, 32, 94])); // churidar / trousers peeking out
+        draw(poly([38, 8, 62, 8, 80, 16, 92, 44, 80, 48, 72, 34, 72, 76, 28, 76, 28, 34, 20, 48, 8, 44, 20, 16]));
+        canvas.drawLine(const Offset(50, 14), const Offset(50, 40), detail);
       case Kind.bag:
         draw(Path()..addRRect(RRect.fromLTRBR(20, 40, 80, 84, const Radius.circular(8))));
         canvas.drawArc(const Rect.fromLTWH(34, 22, 32, 36), 3.14, 3.14, false, edge..strokeWidth = 3);

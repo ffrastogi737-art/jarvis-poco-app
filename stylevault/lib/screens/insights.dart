@@ -1,7 +1,9 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
+import '../backend/backend.dart';
+import '../backend/profile.dart';
 import '../data/db.dart';
-import '../data/demo.dart';
+import '../data/models.dart';
 import '../theme.dart';
 import '../widgets/common.dart';
 
@@ -36,15 +38,15 @@ class _InsightsScreenState extends ConsumerState<InsightsScreen> {
   }
 
   List<Widget> _profile() {
-    final p = ref.watch(profileProvider).value ?? const Profile('Smart Casual', 'Tailored');
+    final p = ref.watch(profileProvider).value ?? const UserProfile();
     final n = ref.read(profileProvider.notifier);
     return [
       Text('My Style Identity', style: heading(18)), const SizedBox(height: 8),
-      Wrap(spacing: 8, runSpacing: 8, children: [for (final s in styleIdentities) Pill(s, selected: p.style == s, onTap: () => n.set(style: s))]),
+      Wrap(spacing: 8, runSpacing: 8, children: [for (final s in styleIdentities) Pill(s, selected: p.styleIdentity == s, onTap: () => n.setStyle(styleIdentity: s))]),
       const SizedBox(height: 16), Text('Favourite Colours', style: heading(18)), const SizedBox(height: 8),
       Row(children: [for (final i in _favColours()) _dot(i.color)]),
       const SizedBox(height: 16), Text('Fit Preference', style: heading(18)), const SizedBox(height: 8),
-      Row(children: [for (final f in ['Regular', 'Tailored', 'Relaxed']) Expanded(child: Padding(padding: const EdgeInsets.only(right: 8), child: Pill(f, selected: p.fit == f, onTap: () => n.set(fit: f))))]),
+      Row(children: [for (final f in fitPreferences) Expanded(child: Padding(padding: const EdgeInsets.only(right: 8), child: Pill(f, selected: p.fitPreference == f, onTap: () => n.setStyle(fitPreference: f))))]),
     ];
   }
 

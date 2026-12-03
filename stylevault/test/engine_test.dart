@@ -1,12 +1,12 @@
 import 'dart:math';
 import 'package:material_ui/material_ui.dart' show Color;
 import 'package:flutter_test/flutter_test.dart';
-import 'package:stylevault/data/demo.dart';
+import 'package:stylevault/data/models.dart';
 import 'package:stylevault/engine/outfit_engine.dart';
 
 var _n = 0;
-Item mk(String name, String colour, Cat c, int hex, {DateTime? worn, int times = 0}) =>
-    Item(name, colour, c, Color(hex), catIcon[c]!, id: ++_n, lastWorn: worn, timesWorn: times);
+Item mk(String name, String colour, Cat c, int hex, {DateTime? worn, int times = 0, bool hidden = false}) =>
+    Item(name, colour, c, Color(hex), catIcon[c]!, id: '${++_n}', lastWorn: worn, timesWorn: times, hidden: hidden);
 
 final day = DateTime(2026, 11, 27);
 Request req(String occ, double t, [DateTime? d]) => Request(occ, temp: t, date: d ?? day);
@@ -89,5 +89,69 @@ void main() {
     Outfit? o;
     while ((o = s.next()) != null) { expect(seen.add(o!), isTrue); }
     expect(seen.length, s.ranked.length);
+  });
+
+  group('dresses and ethnic sets (one-piece outfits)', () {
+    List<Item> womens() => [
+          mk('Red Wrap Dress', 'Red', Cat.dress, 0xFFC0272D),
+          mk('Maroon Kurta Set', 'Burgundy', Cat.ethnic, 0xFF6E1A28),
+          mk('Black Heels', 'Black', Cat.shoes, 0xFF1B1B1B),
+          mk('Gold Bangle', 'Gold', Cat.accessory, 0xFFC9A24A),
+        ];
+
+    test('a wardrobe of only a dress/ethnic set + shoes can produce outfits (no top or bottom needed)', () {
+      final w = womens();
+      expect(missingFor(w), isNull);
+      final r = eng().rank(w, req('Party', 24));
+      expect(r, isNotEmpty);
+      for (final o in r) {
+        expect(o.hasBase, isTrue);
+        expect(o.of(Cat.top), isNull);
+        expect(o.of(Cat.bottom), isNull);
+        expect(o.items.where((i) => i.cat.onePiece).length, 1); // never a dress AND an ethnic set together
+        expect(o.primary!.cat.onePiece, isTrue);
+        expect(o.secondary, isNull);
+      }
+    });
+
+    test('formality decides: a lehenga wins for a wedding, a sundress for a casual outing', () {
+      final w = [
+        mk('Silk Lehenga', 'Burgundy', Cat.ethnic, 0xFF6E1A28), mk('Cotton Sundress', 'Cream', Cat.dress, 0xFFE8DBBE),
+        mk('Black Heels', 'Black', Cat.shoes, 0xFF1B1B1B),
+      ];
+      expect(eng().rank(w, req('Wedding', 24)).first.primary!.name, 'Silk Lehenga');
+      expect(eng().rank(w, req('Casual Outing', 24)).first.primary!.name, 'Cotton Sundress');
+    });
+
+    test('top+bottom outfits and one-pieces compete in the same ranking', () {
+      final w = [...closet(), ...womens()];
+      final cats = eng().rank(w, req('Party', 24)).map((o) => o.primary!.cat).toSet();
+      expect(cats, containsAll([Cat.top, Cat.dress, Cat.ethnic]));
+    });
+
+    test('missingFor explains exactly what is needed', () {
+      expect(missingFor([]), contains('shoes'));
+      expect(missingFor([mk('Shirt', 'Navy', Cat.top, 0xFF1F2F55), mk('Shoes', 'Brown', Cat.shoes, 0xFF6B4423)]), contains('a bottom'));
+      expect(missingFor([mk('Dress', 'Red', Cat.dress, 0xFFC0272D)]), contains('shoes'));
+      expect(missingFor([mk('Dress', 'Red', Cat.dress, 0xFFC0272D, hidden: true), mk('Shoes', 'Brown', Cat.shoes, 0xFF6B4423)]), contains('dress'));
+    });
+
+    test('weekly plan works with one-pieces and the "no repeated top" rule covers dresses', () {
+      final w = [
+        for (var i = 0; i < 3; i++) mk('Dress $i', 'Navy', Cat.dress, 0xFF1F2F55),
+        for (var i = 0; i < 4; i++) mk('Kurta Set $i', 'Burgundy', Cat.ethnic, 0xFF6E1A28),
+        mk('Flats', 'Brown', Cat.shoes, 0xFF6B4423),
+      ];
+      final plan = eng().week(w, [for (var i = 0; i < 7; i++) DayInput(day.add(Duration(days: i)), 'Casual', 24)]);
+      expect(plan.every((o) => o != null && o.hasBase), isTrue);
+      expect(plan.map((o) => o!.primary!.name).toSet().length, 7);
+    });
+
+    test('evaluate() scores a one-piece outfit chosen elsewhere (e.g. by the AI)', () {
+      final w = womens();
+      final o = eng().evaluate([w[0], w[2]], req('Party', 24), why: 'because');
+      expect((o.why, o.items.length), ('because', 2));
+      expect(o.score, inInclusiveRange(0, 100));
+    });
   });
 }

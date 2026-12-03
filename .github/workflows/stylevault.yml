@@ -1,4 +1,4 @@
-name: StyleVault APK
+name: StyleVault
 
 on:
   push:
@@ -6,7 +6,32 @@ on:
   workflow_dispatch:
 
 jobs:
-  build:
+  # Fast server-side checks: Edge Functions (Deno) and the database migration + security rules (real Postgres).
+  backend:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16
+        env: { POSTGRES_PASSWORD: postgres }
+        ports: ['5432:5432']
+        options: >-
+          --health-cmd "pg_isready -U postgres" --health-interval 5s --health-timeout 5s --health-retries 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: denoland/setup-deno@v2
+        with: { deno-version: v2.x }
+      - name: Edge Function tests
+        working-directory: stylevault/supabase/functions
+        env: { STYLEVAULT_NO_SERVE: '1' }
+        run: |
+          for fn in gemini-proxy delete-account; do
+            (cd "$fn" && deno check index.ts && deno test --allow-env --allow-net --allow-read --allow-write index_test.ts)
+          done
+      - name: Migration + row-level-security regression test
+        env: { PGHOST: localhost, PGPORT: '5432', PGUSER: postgres, PGPASSWORD: postgres }
+        run: stylevault/supabase/tests/run.sh
+
+  app:
     runs-on: ubuntu-latest
     defaults:
       run:
@@ -20,11 +45,29 @@ jobs:
       - run: flutter pub get
       - run: flutter analyze
       - run: flutter test
-      # Add the key under repo Settings → Secrets and variables → Actions → GEMINI_API_KEY.
-      # Without it the APK still builds and runs in on-device mode.
-      - run: flutter build apk --release --dart-define=GEMINI_API_KEY="$GEMINI_API_KEY"
+      # Optional: a stable release key (needed for Google Sign-In and the Play Store). See supabase/SETUP.md, step 8.
+      - name: Release signing key (if the secrets exist)
         env:
-          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+          KS_B64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          KS_PASS: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          KEY_PASS: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        run: |
+          if [ -n "$KS_B64" ]; then
+            echo "$KS_B64" | base64 -d > android/app/upload-keystore.jks
+            printf 'storeFile=upload-keystore.jks\nstorePassword=%s\nkeyAlias=%s\nkeyPassword=%s\n' "$KS_PASS" "$KEY_ALIAS" "${KEY_PASS:-$KS_PASS}" > android/key.properties
+            echo "Signing with the upload keystore"
+          else
+            echo "No keystore secret: the APK is signed with a temporary debug key"
+          fi
+      # SUPABASE_URL / SUPABASE_ANON_KEY / GOOGLE_WEB_CLIENT_ID are GitHub secrets. The Supabase anon (publishable) key is
+      # public by design. There is NO Gemini key anywhere in the app: it lives only in the Supabase Edge Function secrets.
+      - name: Build release APK
+        env:
+          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+          SUPABASE_ANON_KEY: ${{ secrets.SUPABASE_ANON_KEY }}
+          GOOGLE_WEB_CLIENT_ID: ${{ secrets.GOOGLE_WEB_CLIENT_ID }}
+        run: flutter build apk --release --dart-define=SUPABASE_URL="$SUPABASE_URL" --dart-define=SUPABASE_ANON_KEY="$SUPABASE_ANON_KEY" --dart-define=GOOGLE_WEB_CLIENT_ID="$GOOGLE_WEB_CLIENT_ID" --build-number="$GITHUB_RUN_NUMBER"
       - uses: actions/upload-artifact@v4
         with:
           name: stylevault-apk
