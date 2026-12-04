@@ -187,7 +187,7 @@ void main() {
       expect(calls, 1); // came from the day cache
     });
 
-    test('free plan used up → on-device look stays, with the upgrade message; "Try another" still moves on', () async {
+    test('pass expired → on-device look stays, with the unlock-code message; "Try another" still moves on', () async {
       final be = FakeBackend()..ai = (_) async => throw const AiLimitException();
       final rig = await Rig.create(backend: be);
       addTearDown(rig.dispose);
@@ -197,7 +197,7 @@ void main() {
       await settle();
       var t = rig.c.read(todayProvider);
       expect(t.ai, isFalse);
-      expect(t.note, contains('Upgrade to Pro to unlock unlimited AI styling'));
+      expect(t.note, contains('Your AI Stylist is paused'));
       expect(t.outfit, isNotNull);
       final first = t.outfit!.items.map((i) => i.id).toList();
       rig.c.read(todayProvider.notifier).another();

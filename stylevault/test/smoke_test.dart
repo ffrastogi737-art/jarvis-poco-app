@@ -1,10 +1,12 @@
+import 'dart:convert';
+import 'dart:io';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:google_fonts/google_fonts.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:stylevault/backend/backend.dart';
-import 'package:stylevault/backend/entitlement.dart';
+import 'package:stylevault/backend/retail.dart';
 import 'package:stylevault/data/db.dart';
 import 'package:stylevault/data/models.dart';
 import 'package:stylevault/data/session.dart';
@@ -16,6 +18,7 @@ import 'package:stylevault/screens/onboarding.dart';
 import 'package:stylevault/services/geocode.dart';
 import 'package:stylevault/services/weather.dart';
 import 'package:stylevault/widgets/common.dart';
+import 'package:stylevault/widgets/garment.dart';
 import 'helpers.dart';
 
 class _Wardrobe extends WardrobeNotifier {
@@ -60,12 +63,15 @@ class Rig {
   final FakeAuth auth;
   final FakeBackend backend;
   final FakeSession session;
-  Rig(this.auth, this.backend, this.session);
+  final FakeRetail retail;
+  Rig(this.auth, this.backend, this.session, this.retail);
 }
 
-const asha = {'id': 'u1', 'display_name': 'Asha Rao', 'gender': 'women', 'city': 'Pune', 'lat': 18.52, 'lon': 73.85, 'timezone': 'Asia/Kolkata', 'style_identity': 'Casual Chic', 'fit_preference': 'Relaxed'};
+final asha = {'id': 'u1', 'display_name': 'Asha Rao', 'gender': 'women', 'city': 'Pune', 'lat': 18.52, 'lon': 73.85, 'timezone': 'Asia/Kolkata', 'style_identity': 'Casual Chic', 'fit_preference': 'Relaxed',
+  'phone': '919876543210', 'referral_code': 'K7M2QX', 'active_until': DateTime.now().add(const Duration(days: 20, hours: 2)).toIso8601String(), 'is_owner': false, 'activated_once': true};
 
-Future<Rig> pumpApp(WidgetTester t, {bool signedIn = true, bool profile = true, List<Item>? wardrobe, bool configured = true, Object? profileError, List<GeoPlace>? cities}) async {
+Future<Rig> pumpApp(WidgetTester t, {bool signedIn = true, bool profile = true, List<Item>? wardrobe, bool configured = true, Object? profileError, List<GeoPlace>? cities,
+    Map<String, dynamic> profileExtra = const {}, FakeRetail? retail}) async {
   GoogleFonts.config.allowRuntimeFetching = false;
   // Tests use the wide 'Ahem' font, so pure overflow errors are ignored here (the layout is checked on real fonts separately).
   final prev = FlutterError.onError;
@@ -76,7 +82,8 @@ Future<Rig> pumpApp(WidgetTester t, {bool signedIn = true, bool profile = true, 
   t.view.devicePixelRatio = 3;
   addTearDown(t.view.reset);
   final auth = FakeAuth(signedIn ? const AppUser('u1', 'asha@x.com') : null);
-  final backend = FakeBackend()..profileRow = profile ? {...asha} : null..profileError = profileError;
+  final backend = FakeBackend()..profileRow = profile ? {...asha, ...profileExtra} : null..profileError = profileError;
+  final shop = retail ?? FakeRetail();
   final session = FakeSession(auth);
   final items = wardrobe ?? sampleWardrobe();
   await t.pumpWidget(ProviderScope(retry: noRetry, overrides: [
@@ -84,11 +91,11 @@ Future<Rig> pumpApp(WidgetTester t, {bool signedIn = true, bool profile = true, 
     authApiProvider.overrideWithValue(auth), backendProvider.overrideWithValue(backend), sessionProvider.overrideWithValue(session),
     wardrobeProvider.overrideWith(() => _Wardrobe(items)), looksProvider.overrideWith(_Looks.new), planProvider.overrideWith(() => _Plan(items)),
     weatherProvider.overrideWith((_) async => Weather.fallback), syncProvider.overrideWith(NoSync.new),
-    entitlementProvider.overrideWith((_) async => Entitlement(plan: 'trial', trialEndsAt: DateTime.now().add(const Duration(days: 28, hours: 12)))),
+    retailProvider.overrideWithValue(shop),
     citySearchProvider.overrideWithValue((q) async => cities ?? const [GeoPlace('Pune', 'Maharashtra', 'India', 18.52, 73.85, 'Asia/Kolkata')]),
   ], child: const StyleVaultApp()));
   await settle(t);
-  return Rig(auth, backend, session);
+  return Rig(auth, backend, session, shop);
 }
 
 /// Pumps several frames: state arrives in steps (login → profile → wardrobe), and each step needs its own frame to show.
@@ -115,27 +122,33 @@ void main() {
     expect(find.textContaining('not connected to a backend'), findsOneWidget);
   });
 
-  testWidgets('signed out: login screen validates, shows friendly errors, supports sign-up, and Google leads to onboarding', (t) async {
+  testWidgets('signed out: mobile + PIN login validates, shows server errors, signs up with a name; Google is the second option', (t) async {
     final rig = await pumpApp(t, signedIn: false, profile: false);
     expect(find.text('Continue with Google'), findsOneWidget);
-    final fields = find.byType(TextField);
 
-    await tapText(t, 'Sign in');
-    expect(find.text('Enter a valid email address'), findsOneWidget);
-    await t.enterText(fields.at(0), 'asha@x.com');
-    await t.enterText(fields.at(1), '123');
-    await tapText(t, 'Sign in');
-    expect(find.text('Password must be at least 6 characters'), findsOneWidget);
-    await t.enterText(fields.at(1), 'wrongpw');
-    await tapText(t, 'Sign in');
-    expect(find.text('Wrong email or password'), findsOneWidget);
+    await tapText(t, 'Log in');
+    expect(find.text('Enter your 10-digit mobile number'), findsOneWidget);
+    await t.enterText(find.byKey(const Key('phone')), '98765 43210');
+    await t.enterText(find.byKey(const Key('pin')), '12');
+    await tapText(t, 'Log in');
+    expect(find.text('PIN must be 4 digits'), findsOneWidget);
+    await t.enterText(find.byKey(const Key('pin')), '0000');
+    await tapText(t, 'Log in');
+    expect(find.text('Wrong PIN. 4 tries left.'), findsOneWidget);
+    expect(rig.auth.calls, ['login:9876543210:']);
 
     await tapText(t, 'New here? Create an account');
-    expect(find.text('Create account'), findsOneWidget);
-    await t.enterText(fields.at(1), 'goodpassword');
+    await t.enterText(find.byType(TextField).first, 'Asha Rao');
+    await t.enterText(find.byKey(const Key('pin')), '2580');
+    await t.enterText(find.byKey(const Key('pin2')), '2581');
     await tapText(t, 'Create account');
-    expect(find.textContaining('confirmation link'), findsOneWidget);
-    expect(rig.auth.calls, containsAll(['login:asha@x.com', 'signup:asha@x.com']));
+    expect(find.text('The two PINs do not match'), findsOneWidget);
+    await t.enterText(find.byKey(const Key('pin2')), '2580');
+    await tapText(t, 'Create account');
+    expect(rig.auth.calls.last, 'signup:9876543210:Asha Rao');
+    expect(find.text('Welcome to StyleVault'), findsOneWidget); // signed in, onboarding next
+    await rig.auth.signOut();
+    await settle(t);
 
     await tapText(t, 'Continue with Google');
     expect(find.text('Welcome to StyleVault'), findsOneWidget); // signed in, but no profile yet
@@ -270,17 +283,19 @@ void main() {
     await pop(t);
     await tapText(t, 'Navy Polo'); // opens the edit screen for an item without a photo
     expect(find.text('Edit Clothing'), findsOneWidget);
-    expect(find.text('Edit anything'), findsOneWidget);
+    expect(find.text('Review & Edit Tags'), findsOneWidget);
     await pop(t);
     await t.pump(const Duration(seconds: 1));
   });
 
-  testWidgets('settings: shows email + plan, logs out, and "Delete Account & All Data" needs typing DELETE and really deletes', (t) async {
+  testWidgets('settings: shows phone + pass, logs out, and "Delete Account & All Data" needs typing DELETE and really deletes', (t) async {
     final rig = await pumpApp(t);
     await t.tap(find.byIcon(Icons.settings_outlined));
     await settle(t);
-    expect(t.widget<Text>(find.byKey(const Key('account-email'))).data, 'asha@x.com');
-    expect(t.widget<Text>(find.byKey(const Key('plan-label'))).data, 'Pro Trial — 29 days left');
+    expect(t.widget<Text>(find.byKey(const Key('account-email'))).data, '+919876543210');
+    expect(t.widget<Text>(find.byKey(const Key('plan-label'))).data, 'AI Stylist pass — 21 days left');
+    expect(find.textContaining('K7M2QX'), findsOneWidget);
+    expect(find.byKey(const Key('owner-panel')), findsNothing); // customers never see the owner panel
     expect(find.textContaining('API key'), findsNothing); // no AI key box any more
     expect(find.textContaining('Gemini'), findsNothing);
 
@@ -321,5 +336,111 @@ void main() {
     await settle(t, 800);
     expect(rig.session.ended, 1);
     expect(find.text('Continue with Google'), findsOneWidget);
+  });
+
+  testWidgets('expired pass: the stylist shows "paused", a 6-digit code + friend referral unlocks it', (t) async {
+    final rig = await pumpApp(t, profileExtra: {'active_until': DateTime.now().subtract(const Duration(days: 1)).toIso8601String(), 'activated_once': false});
+    await tapText(t, 'AI Stylist');
+    expect(find.byKey(const Key('paused-banner')), findsOneWidget);
+    await t.tap(find.byKey(const Key('paused-banner')));
+    await settle(t);
+    expect(find.textContaining('Visit Shri Radha Krishna Jewellers (6 Netaji Street, Tilak Road)'), findsOneWidget);
+
+    await t.enterText(find.byKey(const Key('unlock-code')), '12345');
+    await tapText(t, 'Unlock');
+    expect(find.text('Enter the 6-digit code from your bill'), findsOneWidget);
+    await t.enterText(find.byKey(const Key('unlock-code')), '111111');
+    await tapText(t, 'Unlock');
+    expect(find.text('This code is not valid or was already used.'), findsOneWidget);
+
+    final until = DateTime.now().add(const Duration(days: 37));
+    rig.retail.onRedeem = (code, ref) {
+      rig.backend.profileRow = {...rig.backend.profileRow!, 'active_until': until.toIso8601String(), 'activated_once': true};
+      return {'ok': true, 'active_until': until.toIso8601String(), 'referral_applied': ref.isNotEmpty};
+    };
+    await t.enterText(find.byKey(const Key('unlock-code')), '482910');
+    await t.enterText(find.byKey(const Key('referral')), 'AB12CD');
+    await tapText(t, 'Unlock', ms: 900);
+    expect(rig.retail.redeemed.last, ('482910', 'AB12CD'));
+    expect(find.byKey(const Key('pass-done')), findsOneWidget);
+    expect(find.textContaining("friend's bonus days"), findsOneWidget);
+    expect(t.widget<Text>(find.byKey(const Key('pass-status'))).data, 'Active — 37 days left');
+    await pop(t);
+    expect(find.byKey(const Key('paused-banner')), findsNothing);
+  });
+
+  testWidgets('shop owner: hidden panel makes codes, adds catalogue pieces and lists 24h holds', (t) async {
+    final rig = await pumpApp(t, profileExtra: {'is_owner': true});
+    await t.tap(find.byIcon(Icons.settings_outlined));
+    await settle(t);
+    await t.tap(find.byKey(const Key('owner-panel')));
+    await settle(t);
+    await tapText(t, 'Generate 30-day code');
+    expect(t.widget<Text>(find.byKey(const Key('new-code'))).data, '482910');
+
+    await tapText(t, 'Catalogue');
+    await tapText(t, 'Add piece');
+    await t.enterText(find.byType(TextField).first, 'Kundan Bridal Set');
+    await t.drag(find.byType(ListView).last, const Offset(0, -2000));
+    await settle(t);
+    await tapText(t, '"50% Retail Exchange" badge');
+    await tapText(t, 'Save');
+    final saved = rig.retail.saved.single;
+    expect([saved.title, saved.brand, saved.exchangeBadge, saved.isActive], ['Kundan Bridal Set', 'Shri Radha Krishna Jewellers', true, true]);
+
+    await tapText(t, 'Leads');
+    expect(find.text('Asha · Kundan Set'), findsOneWidget);
+    expect(find.textContaining('+919876543210'), findsOneWidget);
+  });
+
+  testWidgets('AI look for an occasion + tone: swap and remove pieces, showroom match can be held for 24h, online links fill gaps', (t) async {
+    final shop = FakeRetail()
+      ..pieces.add(const ShopPiece(id: 'j1', title: 'Rose Kundan Set', tone: 'rose', exchangeBadge: true, priceMin: 1200, priceMax: 1800, occasions: ['Wedding']))
+      ..cfg = {'affiliate_tags': {'amazon': 'https://www.amazon.in/s?k={q}&tag=srk-21'}};
+    final rig = await pumpApp(t, retail: shop);
+    rig.backend.ai = (body) async {
+      final items = (body['wardrobe'] as List).cast<Map>();
+      String first(String cat) => items.firstWhere((e) => e['category'] == cat)['id'] as String;
+      return {'ok': true, 'data': {'itemIds': [first('ethnic'), first('shoes')], 'occasion': 'Wedding', 'why': 'Maroon glows with rose gold.'}};
+    };
+    await tapText(t, 'AI Stylist');
+    await tapText(t, 'Rose Gold');
+    await tapText(t, 'Wedding', ms: 1200);
+    final body = rig.backend.aiBodies.last;
+    expect([body['action'], body['occasion'], body['tone']], ['todays_look', 'Wedding', 'rose']);
+    expect(find.text('Maroon Kurta Set'), findsWidgets);
+    expect(find.text('Maroon glows with rose gold.'), findsOneWidget);
+
+    await t.tap(find.descendant(of: find.byKey(const ValueKey('piece-s1')), matching: find.byTooltip('Swap')));
+    await settle(t);
+    expect(find.byKey(const ValueKey('piece-s2')), findsOneWidget); // White Sneakers → Brown Loafers
+    await t.tap(find.descendant(of: find.byKey(const ValueKey('piece-s2')), matching: find.byTooltip('Remove')));
+    await settle(t);
+    expect(find.byKey(const ValueKey('piece-s2')), findsNothing);
+
+    expect(find.text('Rose Kundan Set'), findsOneWidget);
+    expect(find.text('50% Retail Exchange'), findsOneWidget);
+    await tapText(t, 'Hold at Shop (24h)');
+    expect(shop.holds, ['j1']);
+    expect(find.text('Held ✓'), findsOneWidget);
+    expect(find.textContaining('on Amazon'), findsWidgets); // shoes were removed → a footwear search link appears
+
+    // reopening the same plan today is served from the phone: no second AI call
+    await pop(t);
+    final calls = rig.backend.aiBodies.length;
+    await tapText(t, 'Wedding', ms: 1200);
+    expect(rig.backend.aiBodies.length, calls);
+  });
+
+  testWidgets('a clothing item with a photo file shows the real photo, not the drawn icon', (t) async {
+    final dir = Directory.systemTemp.createTempSync('sv_photo');
+    addTearDown(() => dir.deleteSync(recursive: true));
+    final f = File('${dir.path}/i1.jpg')..writeAsBytesSync(base64Decode('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg=='));
+    final item = sampleWardrobe().first.copyWith(imageRel: 'u1/i1.jpg', imagePath: f.path);
+    await t.pumpWidget(MaterialApp(home: Scaffold(body: Center(child: ItemTile(item, size: 120)))));
+    expect(find.byType(Image), findsOneWidget);
+    expect(find.byType(GarmentArt), findsNothing);
+    await t.pumpWidget(MaterialApp(home: Scaffold(body: Center(child: ItemTile(sampleWardrobe().first, size: 120)))));
+    expect(find.byType(GarmentArt), findsOneWidget); // no photo yet → drawn fallback
   });
 }

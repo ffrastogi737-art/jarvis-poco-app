@@ -24,7 +24,7 @@ jobs:
         working-directory: stylevault/supabase/functions
         env: { STYLEVAULT_NO_SERVE: '1' }
         run: |
-          for fn in gemini-proxy delete-account; do
+          for fn in gemini-proxy delete-account pin-auth; do
             (cd "$fn" && deno check index.ts && deno test --allow-env --allow-net --allow-read --allow-write index_test.ts)
           done
       - name: Migration + row-level-security regression test
@@ -67,7 +67,7 @@ jobs:
           SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
           SUPABASE_ANON_KEY: ${{ secrets.SUPABASE_ANON_KEY }}
           GOOGLE_WEB_CLIENT_ID: ${{ secrets.GOOGLE_WEB_CLIENT_ID }}
-        run: flutter build apk --release --dart-define=SUPABASE_URL="$SUPABASE_URL" --dart-define=SUPABASE_ANON_KEY="$SUPABASE_ANON_KEY" --dart-define=GOOGLE_WEB_CLIENT_ID="$GOOGLE_WEB_CLIENT_ID" --build-number="$GITHUB_RUN_NUMBER"
+        run: flutter build apk --release --dart-define=SUPABASE_URL="$SUPABASE_URL" --dart-define=SUPABASE_ANON_KEY="$SUPABASE_ANON_KEY" --dart-define=GOOGLE_WEB_CLIENT_ID="$GOOGLE_WEB_CLIENT_ID" --dart-define=BUILD_NUMBER="$GITHUB_RUN_NUMBER" --build-number="$GITHUB_RUN_NUMBER"
       - uses: actions/upload-artifact@v4
         with:
           name: stylevault-apk

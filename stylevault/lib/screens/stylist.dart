@@ -2,12 +2,15 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 import '../backend/backend.dart';
 import '../backend/profile.dart';
+import '../backend/retail.dart';
 import '../data/db.dart';
 import '../engine/outfit_engine.dart';
 import '../services/ai.dart';
 import '../services/weather.dart';
 import '../theme.dart';
 import '../widgets/common.dart';
+import 'pass.dart';
+import 'result.dart';
 
 class ChatMsg {
   final bool user;
@@ -111,6 +114,8 @@ class _StylistScreenState extends ConsumerState<StylistScreen> {
       ),
       Expanded(
         child: ListView(controller: scroll, padding: const EdgeInsets.all(16), children: [
+          const LookPlanner(),
+          const SizedBox(height: 16),
           for (final m in msgs) ...[
             if (m.user)
               Align(alignment: Alignment.centerRight, child: Container(margin: const EdgeInsets.only(bottom: 14), padding: const EdgeInsets.all(12), decoration: BoxDecoration(color: C.primary, borderRadius: BorderRadius.circular(18)), child: Text(m.text, style: const TextStyle(color: Colors.white))))
@@ -144,6 +149,87 @@ class _StylistScreenState extends ConsumerState<StylistScreen> {
           GestureDetector(onTap: send, child: const CircleAvatar(radius: 24, backgroundColor: C.primary, child: Icon(Icons.arrow_forward, color: Colors.white))),
         ]),
       ),
+    ]);
+  }
+}
+
+/// Quick look planning above the chat: festival card, occasion chips, an event planner and an optional jewellery tone.
+class LookPlanner extends ConsumerStatefulWidget {
+  const LookPlanner({super.key});
+  @override
+  ConsumerState<LookPlanner> createState() => _LookPlannerState();
+}
+
+class _LookPlannerState extends ConsumerState<LookPlanner> {
+  static const chips = [('Wedding', 'Wedding'), ('Festival/Puja', 'Festival'), ('Party', 'Party'), ('Office', 'Office'), ('Casual', 'Casual Outing')];
+  String tone = '';
+
+  void _open(String occasion, {String event = '', DateTime? date}) {
+    final base = makeRequest(ref, occasion);
+    go(context, ResultScreen(
+      request: Request(occasion, style: base.style, temp: base.temp, date: date ?? base.date),
+      plan: LookPlan(event: event, tone: tone),
+    ));
+  }
+
+  Future<void> _event() async {
+    final text = TextEditingController();
+    var date = DateTime.now().add(const Duration(days: 1));
+    final ok = await showDialog<bool>(context: context, builder: (c) => StatefulBuilder(builder: (c, set) => AlertDialog(
+      title: const Text('Plan for an event'),
+      content: Column(mainAxisSize: MainAxisSize.min, children: [
+        TextField(controller: text, autofocus: true, textCapitalization: TextCapitalization.sentences, maxLength: 80,
+            decoration: const InputDecoration(labelText: 'What is it?', hintText: "e.g. Cousin's sangeet")),
+        ListTile(contentPadding: EdgeInsets.zero, leading: const Icon(Icons.event), title: Text('${date.day}/${date.month}/${date.year}'), trailing: const Text('Change'),
+            onTap: () async {
+              final d = await showDatePicker(context: c, initialDate: date, firstDate: DateTime.now(), lastDate: DateTime.now().add(const Duration(days: 365)));
+              if (d != null) set(() => date = d);
+            }),
+      ]),
+      actions: [
+        TextButton(onPressed: () => Navigator.pop(c, false), child: const Text('Cancel')),
+        FilledButton(onPressed: () => Navigator.pop(c, text.text.trim().isNotEmpty), child: const Text('Style me')),
+      ],
+    )));
+    final what = text.text.trim();
+    text.dispose();
+    if (ok == true && mounted) _open(parseOccasion(what) ?? 'Party', event: '$what on ${date.day}/${date.month}/${date.year}', date: date);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final now = DateTime.now();
+    final p = ref.watch(profileProvider).value;
+    final fest = nextFestival(ref.watch(appConfigProvider).value?['festivals'], now);
+    return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+      if (p != null && !p.passActive(now))
+        Card(child: ListTile(
+          key: const Key('paused-banner'), leading: const Icon(Icons.pause_circle_filled, color: C.accent),
+          title: const Text('Your AI Stylist is paused', style: TextStyle(fontWeight: FontWeight.w700)),
+          subtitle: const Text('Shop ₹100+ at Shri Radha Krishna Jewellers (6 Netaji Street, Tilak Road) for your 6-digit unlock code.'),
+          trailing: const Icon(Icons.chevron_right), onTap: () => go(context, const PassScreen()),
+        )),
+      if (fest != null)
+        Card(child: ListTile(
+          key: const Key('festival-card'), leading: const Text('🪔', style: TextStyle(fontSize: 26)),
+          title: Text('${fest.$1} ${fest.$2.difference(DateTime(now.year, now.month, now.day)).inDays == 0 ? 'is today!' : 'in ${fest.$2.difference(DateTime(now.year, now.month, now.day)).inDays} days'}', style: const TextStyle(fontWeight: FontWeight.w700)),
+          subtitle: const Text('Plan your festive look'), trailing: const Icon(Icons.auto_awesome, color: C.primary),
+          onTap: () => _open('Festival', event: fest.$1, date: fest.$2),
+        )),
+      const SizedBox(height: 6),
+      const Text('Style me for…', style: TextStyle(fontWeight: FontWeight.w700)),
+      const SizedBox(height: 6),
+      Wrap(spacing: 8, runSpacing: 8, children: [
+        for (final (label, occ) in chips) ActionChip(label: Text(label), onPressed: () => _open(occ)),
+        ActionChip(avatar: const Icon(Icons.event, size: 16), label: const Text('Plan an event'), onPressed: _event),
+      ]),
+      const SizedBox(height: 10),
+      const Text('Jewellery Tone Match (optional)', style: TextStyle(color: C.grey, fontSize: 12)),
+      const SizedBox(height: 4),
+      Wrap(spacing: 8, runSpacing: 4, children: [
+        for (final t in jewelleryTones.entries)
+          ChoiceChip(label: Text(t.value, style: const TextStyle(fontSize: 12)), selected: tone == t.key, onSelected: (v) => setState(() => tone = v ? t.key : '')),
+      ]),
     ]);
   }
 }

@@ -53,7 +53,7 @@ AiLook parseLook(Map<String, dynamic> j, List<Item> wardrobe, Request r, {bool a
   int n(Cat c) => items.where((i) => i.cat == c).length;
   final onePieces = n(Cat.dress) + n(Cat.ethnic);
   final hasBase = onePieces == 1 ? n(Cat.top) == 0 && n(Cat.bottom) == 0 : onePieces == 0 && n(Cat.top) == 1 && n(Cat.bottom) == 1;
-  if (!hasBase || n(Cat.shoes) != 1 || n(Cat.outer) > 1 || n(Cat.accessory) > 2) {
+  if (!hasBase || n(Cat.shoes) != 1 || n(Cat.outer) > 1 || n(Cat.accessory) > 2 || n(Cat.jewellery) > 3) {
     throw const FormatException('Answer is not a top + bottom (or one dress / ethnic set) with one pair of shoes');
   }
   if (r.temp > 26) items = items.where((i) => i.cat != Cat.outer).toList(); // too warm for a layer
@@ -76,7 +76,7 @@ class AiClient {
 
   /// [wardrobe] is the user's real wardrobe; the answer is validated against it. [question] set = chat mode.
   Future<AiLook> suggest(List<Item> wardrobe, Request r, Weather wx, UserProfile profile,
-      {String? question, List<String> history = const [], List<Set<String>> avoid = const []}) async {
+      {String? question, List<String> history = const [], List<Set<String>> avoid = const [], String event = '', String tone = ''}) async {
     final now = DateTime.now();
     final usable = [for (final i in wardrobe) if (!i.hidden && i.id != null) i];
     final shortToReal = <String, String>{}, realToShort = <String, String>{};
@@ -99,6 +99,8 @@ class AiClient {
       'occasion': r.occasion, 'style': r.style,
       'avoid': [for (final a in avoid) [for (final id in a) ?realToShort[id]]],
       'message': ?question,
+      if (event.isNotEmpty) 'event': event,
+      if (tone.isNotEmpty) 'tone': tone,
       if (question != null) 'history': history,
     });
     final data = Map<String, dynamic>.from(res['data'] as Map);

@@ -191,15 +191,20 @@ void main() {
     expect(await a.count('looks'), 0);
   });
 
-  test('orphan photos (deleted items, retakes, crashes) are cleaned up by a full sync', () async {
+  test('orphan photos (deleted items, retakes, crashes) are cleaned up by a full sync, but a photo being added is kept', () async {
     final remote = FakeRemote();
     final a = await Phone.create('A', remote);
     await a.addItem(mk('i1', 'Shirt', 'Navy', Cat.top, rel: 'u1/i1.jpg'), photo: [1]);
     await a.images.write('u1/ghost.jpg', [7]);
+    a.images.fileFor('u1/ghost.jpg').setLastModifiedSync(DateTime.now().subtract(const Duration(days: 2)));
+    // A photo just taken on the Add Clothing screen: not saved as an item yet. Coming back from the camera app starts a
+    // full sync — that sync used to delete this photo, so the saved item showed an icon instead of the real picture.
+    await a.images.write('u1/just-taken.jpg', [9]);
     await a.images.write('u2/other-user.jpg', [7]); // never touched: another user's folder
     final rep = await a.engine.run(full: true);
     expect(rep.orphansDeleted, 1);
     expect(a.images.fileFor('u1/ghost.jpg').existsSync(), isFalse);
+    expect(a.images.fileFor('u1/just-taken.jpg').existsSync(), isTrue);
     expect(a.images.fileFor('u1/i1.jpg').existsSync(), isTrue);
     expect(a.images.fileFor('u2/other-user.jpg').existsSync(), isTrue);
   });

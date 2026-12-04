@@ -3,7 +3,7 @@ import 'package:material_ui/material_ui.dart';
 /// top/bottom/outer/shoes/accessory are single pieces. dress (dress, jumpsuit, gown) and ethnic (a COMPLETE Indian
 /// ethnic outfit: kurta set, sherwani, saree, lehenga, salwar suit…) are "one-pieces": they replace top + bottom.
 enum Cat {
-  top, bottom, outer, shoes, accessory, dress, ethnic;
+  top, bottom, outer, shoes, accessory, dress, ethnic, jewellery;
   bool get onePiece => this == dress || this == ethnic;
 }
 
@@ -38,12 +38,13 @@ class Item {
 const catIcon = {
   Cat.top: Icons.checkroom, Cat.bottom: Icons.straighten, Cat.outer: Icons.dry_cleaning,
   Cat.shoes: Icons.directions_walk, Cat.accessory: Icons.watch, Cat.dress: Icons.woman, Cat.ethnic: Icons.auto_awesome,
+  Cat.jewellery: Icons.diamond_outlined,
 };
 
 /// Plain words for the Add Clothing screen and filters.
 const catLabel = {
-  Cat.top: 'Top', Cat.bottom: 'Bottom', Cat.outer: 'Outer', Cat.shoes: 'Shoes', Cat.accessory: 'Accessory',
-  Cat.dress: 'Dress', Cat.ethnic: 'Ethnic set',
+  Cat.top: 'Tops', Cat.bottom: 'Bottoms', Cat.ethnic: 'Ethnic / Saree / Suit', Cat.dress: 'Dresses', Cat.shoes: 'Footwear',
+  Cat.jewellery: 'Jewellery', Cat.outer: 'Layers', Cat.accessory: 'Accessories',
 };
 
 const occasions = <(String, IconData, Color)>[

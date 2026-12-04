@@ -1,7 +1,8 @@
-/// The free daily AI quota (or the trial) is used up: the UI should offer an upgrade.
+/// The 30-day AI Stylist pass has run out (server answered 402): the UI should open the unlock-code screen.
 class AiLimitException implements Exception {
+  static const renew = 'Your AI Stylist is paused. Visit Shri Radha Krishna Jewellers (6 Netaji Street, Tilak Road) for ₹100+ shopping to get your 6-digit unlock code!';
   final String message;
-  const AiLimitException([this.message = 'Upgrade to Pro to unlock unlimited AI styling']);
+  const AiLimitException([this.message = renew]);
   @override
   String toString() => message;
 }

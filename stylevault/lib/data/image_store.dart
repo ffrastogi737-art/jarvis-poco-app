@@ -30,12 +30,15 @@ class ImageStore {
   }
 
   /// Deletes photos in this user's folder that no item points to any more (orphans). Returns how many were removed.
-  int sweep(String uid, Set<String> keep) {
+  /// Files younger than [grace] are kept: a photo that was JUST taken is not saved as an item yet (the camera sends the
+  /// app to the background, and coming back starts a full sync — it used to delete the new photo).
+  int sweep(String uid, Set<String> keep, {Duration grace = const Duration(hours: 24)}) {
+    final cutoff = DateTime.now().subtract(grace);
     final dir = Directory(p.join(root, uid));
     if (!dir.existsSync()) return 0;
     var n = 0;
     for (final e in dir.listSync().whereType<File>()) {
-      if (!keep.contains('$uid/${p.basename(e.path)}')) {
+      if (!keep.contains('$uid/${p.basename(e.path)}') && e.lastModifiedSync().isBefore(cutoff)) {
         try { e.deleteSync(); n++; } catch (_) {}
       }
     }

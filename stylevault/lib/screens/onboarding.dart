@@ -28,6 +28,12 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
   Timer? _debounce;
 
   @override
+  void initState() {
+    super.initState();
+    name.text = ref.read(profileProvider).value?.displayName ?? ''; // name given at PIN signup / by Google
+  }
+
+  @override
   void dispose() { _debounce?.cancel(); name.dispose(); cityText.dispose(); super.dispose(); }
 
   void _onCityChanged(String v) {

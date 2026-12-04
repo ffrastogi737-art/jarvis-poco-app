@@ -92,10 +92,10 @@ void main() {
       expect(b.aiBodies.single, containsPair('message', 'hi'));
     });
 
-    test('the free-plan limit and other server errors reach the caller unchanged', () async {
+    test('the expired-pass answer and other server errors reach the caller unchanged', () async {
       final limit = FakeBackend()..ai = (_) async => throw const AiLimitException();
       await expectLater(AiClient(limit).suggest(w, r, const Weather(20, 1), profile), throwsA(isA<AiLimitException>()));
-      expect(const AiLimitException().message, 'Upgrade to Pro to unlock unlimited AI styling');
+      expect(const AiLimitException().message, contains('6-digit unlock code'));
     });
 
     test('detect(): sends the photo as base64 with the user\'s wardrobe type and parses the tags', () async {

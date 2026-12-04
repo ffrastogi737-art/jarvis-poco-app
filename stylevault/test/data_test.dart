@@ -7,7 +7,6 @@ import 'package:http/testing.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 import 'package:stylevault/backend/backend.dart';
-import 'package:stylevault/backend/entitlement.dart';
 import 'package:stylevault/backend/profile.dart';
 import 'package:stylevault/data/db.dart';
 import 'package:stylevault/data/models.dart';
@@ -114,18 +113,18 @@ void main() {
       expect(styleTag('Boho'), 'Casual');
     });
 
-    test('plan label: trial days (rounded up), pro, free with remaining AI calls', () {
+    test('pass: days left rounded up, expired, owner always on; a server-made empty row still needs onboarding', () {
       final now = DateTime.utc(2026, 12, 3, 12);
-      Entitlement e(Map<String, dynamic> r) => Entitlement.fromRow(r);
-      expect(e({'plan': 'trial', 'trial_ends_at': now.add(const Duration(days: 29, hours: 3)).toIso8601String()}).label(now), 'Pro Trial — 30 days left');
-      expect(e({'plan': 'trial', 'trial_ends_at': now.add(const Duration(days: 28, hours: 12)).toIso8601String()}).label(now), 'Pro Trial — 29 days left');
-      expect(e({'plan': 'trial', 'trial_ends_at': now.add(const Duration(hours: 5)).toIso8601String()}).label(now), 'Pro Trial — 1 day left');
-      expect(e({'plan': 'pro', 'pro_expires_at': DateTime.utc(2027, 1, 20).toIso8601String()}).label(now), 'Pro — until 20 Jan 2027');
-      expect(e({'plan': 'pro'}).label(now), 'Pro');
-      final expired = {'plan': 'trial', 'trial_ends_at': now.subtract(const Duration(days: 1)).toIso8601String()};
-      expect(e({...expired, 'ai_calls_today': 2, 'last_ai_call_date': '2026-12-03'}).label(now), 'Free plan — 1 of 3 AI calls left today');
-      expect(e({...expired, 'ai_calls_today': 3, 'last_ai_call_date': '2026-12-02'}).label(now), 'Free plan — 3 of 3 AI calls left today'); // yesterday's count is irrelevant
-      expect(e({'plan': 'pro', 'pro_expires_at': now.subtract(const Duration(days: 1)).toIso8601String()}).unlimited(now), isFalse);
+      UserProfile p(Map<String, dynamic> r) => UserProfile.fromRow({'display_name': 'Asha', 'gender': 'women', ...r});
+      final active = p({'active_until': now.add(const Duration(days: 29, hours: 3)).toIso8601String(), 'referral_code': 'K7M2QX', 'phone': '919876543210'});
+      expect([active.passActive(now), active.passDaysLeft(now), active.referralCode, active.phone], [true, 30, 'K7M2QX', '919876543210']);
+      expect(p({'active_until': now.add(const Duration(hours: 5)).toIso8601String()}).passDaysLeft(now), 1);
+      final expired = p({'active_until': now.subtract(const Duration(days: 1)).toIso8601String()});
+      expect([expired.passActive(now), expired.passDaysLeft(now)], [false, 0]);
+      expect(p({'active_until': now.subtract(const Duration(days: 1)).toIso8601String(), 'is_owner': true}).passActive(now), isTrue);
+      expect(UserProfile.fromRow({'display_name': 'Asha'}).complete, isFalse); // made by the server at PIN signup, no gender yet
+      expect(p({}).complete, isTrue);
+      expect(active.copyWith(city: 'Dehradun').activeUntil, active.activeUntil); // editing keeps the server fields
     });
 
     test('city search parses Open-Meteo results and ignores junk', () async {
@@ -157,11 +156,8 @@ void main() {
     });
 
     test('friendly auth messages', () {
-      expect(friendlyAuthMessage('Invalid login credentials'), 'Wrong email or password');
-      expect(friendlyAuthMessage('Email not confirmed'), contains('confirm your email'));
-      expect(friendlyAuthMessage('User already registered'), contains('already exists'));
       expect(friendlyAuthMessage('Failed host lookup: x'), 'No internet connection');
-      expect(friendlyAuthMessage('Password should be at least 6 characters'), 'Password should be at least 6 characters');
+      expect(friendlyAuthMessage('Too many requests'), contains('wait a minute'));
     });
   });
 }

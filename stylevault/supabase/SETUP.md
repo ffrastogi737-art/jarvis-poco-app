@@ -67,6 +67,25 @@ Replace `<PROJECT_REF>` with the short code in your Supabase project's URL (`htt
   the message *Upgrade to Pro to unlock unlimited AI styling*. (Set it back afterwards.)
 - **Settings → Delete Account & All Data** → the user disappears from **Authentication → Users** and the Storage folder is empty.
 
+## I. Shop version (Shri Radha Krishna Jewellers / Neeraj Jewellers) — run once
+19. **SQL Editor → New query** → paste all of `stylevault/supabase/migrations/002_retail.sql` → **Run** ("Success. No rows returned").
+    Run it BEFORE (or right after) the new functions deploy — the new AI function needs it. Safe to run again.
+20. The `pin-auth` function (mobile + PIN login) deploys automatically with the others from GitHub Actions.
+21. Log in to the app once with YOUR mobile number + PIN, then in SQL Editor run (your number, with 91 in front):
+    `update public.profiles set is_owner = true where phone = '91XXXXXXXXXX';`
+    Close and reopen the app → **Settings → Shop owner panel** appears (customers never see it).
+22. **Table Editor → app_config** — edit the values (no app update needed):
+    * `review_url` → your Google Maps "Write a review" link (in quotes, e.g. `"https://g.page/r/…/review"`)
+    * `shops` → put each shop's WhatsApp number in `"whatsapp"` (e.g. `"9876543210"`)
+    * `affiliate_tags` → your Amazon/Myntra/Meesho affiliate search links; `{q}` is replaced by the search words
+    * `festivals` → upcoming festivals `{"name": "Holi", "date": "2027-03-22"}`
+    * `daily_ai_limit` (default 8), `referral_bonus_days` (7), `pass_days` (30), `welcome_days` (0 = must visit the shop first)
+    * `latest_version` + `apk_download_url` (+ `force_update`) → shows an "update available" box. The version is the GitHub
+      Actions run number of the build.
+23. Customer forgot their PIN: with the customer at the counter, run `select public.owner_reset_pin('91XXXXXXXXXX');`
+    — they can then create a new account with that number. (Their old wardrobe stays on the old login, so prefer a reset only
+    when really needed.)
+
 ## Before a public launch — please check
 - **Open‑Meteo** (weather + city search): its free service is for **non‑commercial** use; a paid app needs their commercial plan
   (<https://open-meteo.com/en/pricing>).

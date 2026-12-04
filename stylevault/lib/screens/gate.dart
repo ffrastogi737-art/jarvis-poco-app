@@ -2,7 +2,9 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 import '../backend/backend.dart';
 import '../backend/config.dart';
+import '../backend/retail.dart';
 import '../data/sync.dart';
+import '../services/engagement.dart';
 import '../services/notify.dart';
 import '../theme.dart';
 import 'login.dart';
@@ -26,7 +28,7 @@ class AuthGate extends ConsumerWidget {
             return ref.watch(profileProvider).when(
                   loading: () => const _Splash(),
                   error: (e, _) => _Problem('Could not load your profile — check your internet.\n$e', () => ref.invalidate(profileProvider)),
-                  data: (p) => p == null ? const OnboardingScreen() : const _Ready(),
+                  data: (p) => p == null || !p.complete ? const OnboardingScreen() : const _Ready(),
                 );
           },
         );
@@ -46,9 +48,14 @@ class _ReadyState extends ConsumerState<_Ready> with WidgetsBindingObserver {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
     final p = ref.read(profileProvider).value;
-    Future(() {
+    Future(() async {
       ref.read(syncProvider.notifier).start();
       scheduleMorningNotification(p?.timezone ?? '', p?.firstName ?? '');
+      final config = await ref.read(appConfigProvider.future);
+      if (!mounted) return;
+      await maybeShowUpdate(context, config);
+      final back = (await ref.read(reviewPrompterProvider.future)).markOpened();
+      if (back && mounted) await maybeAskForReview(context, ref, ReviewTrigger.comeback);
     });
   }
 

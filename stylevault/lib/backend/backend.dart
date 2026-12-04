@@ -6,7 +6,6 @@ import 'package:google_sign_in/google_sign_in.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 import 'config.dart';
-import 'entitlement.dart';
 import 'errors.dart';
 import 'profile.dart';
 
@@ -20,18 +19,14 @@ class AppUser {
 abstract class AuthApi {
   AppUser? get current;
   Stream<AppUser?> get changes;
-  Future<void> signInWithPassword(String email, String password);
-  /// true = signed in straight away; false = the project requires email confirmation first.
-  Future<bool> signUp(String email, String password);
+  /// Mobile number + 4-digit PIN through the pin-auth Edge Function ([create] = new account).
+  Future<void> signInWithPin(String phone, String pin, {bool create = false, String name = ''});
   Future<void> signInWithGoogle();
   Future<void> signOut();
 }
 
 String friendlyAuthMessage(String m) {
   final s = m.toLowerCase();
-  if (s.contains('invalid login')) return 'Wrong email or password';
-  if (s.contains('not confirmed')) return 'Please confirm your email first (check your inbox)';
-  if (s.contains('already registered') || s.contains('already been registered')) return 'An account with this email already exists — try signing in';
   if (s.contains('rate limit') || s.contains('too many')) return 'Too many attempts — please wait a minute and try again';
   if (s.contains('socket') || s.contains('network') || s.contains('failed host lookup') || s.contains('connection')) return 'No internet connection';
   return m;
@@ -58,10 +53,21 @@ class SupabaseAuthApi implements AuthApi {
   }
 
   @override
-  Future<void> signInWithPassword(String email, String password) => _guard(() => _a.signInWithPassword(email: email.trim(), password: password));
-
-  @override
-  Future<bool> signUp(String email, String password) => _guard(() async => (await _a.signUp(email: email.trim(), password: password)).session != null);
+  Future<void> signInWithPin(String phone, String pin, {bool create = false, String name = ''}) => _guard(() async {
+        try {
+          final r = await Supabase.instance.client.functions
+              .invoke('pin-auth', body: {'action': create ? 'signup' : 'login', 'phone': phone, 'pin': pin, 'name': name})
+              .timeout(const Duration(seconds: 30));
+          final d = r.data;
+          if (d is! Map || d['refresh_token'] == null) throw const AuthFailure('Could not sign you in. Please try again.');
+          await _a.setSession('${d['refresh_token']}');
+        } on FunctionException catch (e) {
+          final d = e.details;
+          throw AuthFailure(d is Map && d['message'] != null ? '${d['message']}' : 'Could not sign you in (${e.status})');
+        } on TimeoutException {
+          throw const AuthFailure('No internet connection');
+        }
+      });
 
   @override
   Future<void> signInWithGoogle() async {
@@ -101,7 +107,6 @@ final authUserProvider = StreamProvider<AppUser?>((ref) async* {
 abstract class Backend {
   Future<Map<String, dynamic>?> fetchProfile(String uid);
   Future<void> upsertProfile(Map<String, dynamic> row);
-  Future<Map<String, dynamic>?> fetchEntitlement(String uid);
   /// Calls the gemini-proxy Edge Function. Throws [AiLimitException] (402) or [AiException].
   Future<Map<String, dynamic>> callAi(Map<String, dynamic> body);
   /// Calls the delete-account Edge Function (deletes photos, then the login and everything linked to it).
@@ -115,8 +120,6 @@ class SupabaseBackend implements Backend {
   Future<Map<String, dynamic>?> fetchProfile(String uid) => _c.from('profiles').select().eq('id', uid).maybeSingle();
   @override
   Future<void> upsertProfile(Map<String, dynamic> row) async { await _c.from('profiles').upsert(row); }
-  @override
-  Future<Map<String, dynamic>?> fetchEntitlement(String uid) => _c.from('entitlements').select().eq('user_id', uid).maybeSingle();
 
   static String _msg(Object? details, String fallback) =>
       details is Map && details['message'] != null ? '${details['message']}' : (details is String && details.isNotEmpty ? details : fallback);
@@ -129,7 +132,7 @@ class SupabaseBackend implements Backend {
       if (d is Map && d['ok'] == true) return Map<String, dynamic>.from(d);
       throw AiException(_msg(d, 'AI returned an unexpected answer'));
     } on FunctionException catch (e) {
-      if (e.status == 402) throw AiLimitException(_msg(e.details, 'Upgrade to Pro to unlock unlimited AI styling'));
+      if (e.status == 402) throw AiLimitException(_msg(e.details, AiLimitException.renew));
       if (e.status == 401) throw const AiException('Please sign out and sign in again');
       throw AiException(_msg(e.details, 'AI error ${e.status}'));
     } on TimeoutException {
@@ -155,7 +158,7 @@ final backendProvider = Provider<Backend>((_) => SupabaseBackend());
 class ProfileNotifier extends AsyncNotifier<UserProfile?> {
   String? _uid;
 
-  /// null = signed in but no profile yet → onboarding.
+  /// null = signed in but no profile yet → onboarding (also when the row has no name yet, see [UserProfile.complete]).
   @override
   Future<UserProfile?> build() async {
     final user = await ref.watch(authUserProvider.future);
@@ -173,9 +176,9 @@ class ProfileNotifier extends AsyncNotifier<UserProfile?> {
       // Open instantly from the cache; refresh quietly in the background.
       unawaited(backend.fetchProfile(user.id).timeout(const Duration(seconds: 10)).then((row) async {
         if (row == null) return;
-        await prefs.setString(key, jsonEncode(row));
-        final fresh = UserProfile.fromRow(row);
-        if (ref.mounted && jsonEncode(fresh.toRow(user.id)) != jsonEncode(cached!.toRow(user.id))) state = AsyncData(fresh);
+        final raw = jsonEncode(row), changed = raw != prefs.getString(key);
+        await prefs.setString(key, raw);
+        if (ref.mounted && changed) state = AsyncData(UserProfile.fromRow(row)); // includes pass changes made by the shop
       }).catchError((_) {}));
       return cached;
     }
@@ -188,10 +191,27 @@ class ProfileNotifier extends AsyncNotifier<UserProfile?> {
   Future<void> save(UserProfile p) async {
     final uid = _uid ?? ref.read(authApiProvider).current?.id;
     if (uid == null) throw const AuthFailure('Please sign in again');
-    final row = p.toRow(uid);
-    await ref.read(backendProvider).upsertProfile(row);
+    final backend = ref.read(backendProvider);
+    await backend.upsertProfile(p.toRow(uid));
+    // Read it back: the server owns the pass / referral / owner fields.
+    final row = await backend.fetchProfile(uid).catchError((_) => null) ?? {...p.toRow(uid), ..._serverFields(p)};
     await (await SharedPreferences.getInstance()).setString('profile_$uid', jsonEncode(row));
-    state = AsyncData(p);
+    state = AsyncData(UserProfile.fromRow(row));
+  }
+
+  static Map<String, dynamic> _serverFields(UserProfile p) => {
+        'phone': p.phone, 'referral_code': p.referralCode, 'active_until': p.activeUntil?.toIso8601String(),
+        'is_owner': p.isOwner, 'activated_once': p.activatedOnce,
+      };
+
+  /// Re-reads the profile from the server (e.g. after redeeming an unlock code).
+  Future<void> refresh() async {
+    final uid = _uid ?? ref.read(authApiProvider).current?.id;
+    if (uid == null) return;
+    final row = await ref.read(backendProvider).fetchProfile(uid);
+    if (row == null) return;
+    await (await SharedPreferences.getInstance()).setString('profile_$uid', jsonEncode(row));
+    state = AsyncData(UserProfile.fromRow(row));
   }
 
   Future<void> setStyle({String? styleIdentity, String? fitPreference}) async {
@@ -205,10 +225,3 @@ class ProfileNotifier extends AsyncNotifier<UserProfile?> {
 }
 
 final profileProvider = AsyncNotifierProvider<ProfileNotifier, UserProfile?>(ProfileNotifier.new);
-
-final entitlementProvider = FutureProvider.autoDispose<Entitlement?>((ref) async {
-  final user = await ref.watch(authUserProvider.future);
-  if (user == null) return null;
-  final row = await ref.read(backendProvider).fetchEntitlement(user.id);
-  return row == null ? null : Entitlement.fromRow(row);
-});

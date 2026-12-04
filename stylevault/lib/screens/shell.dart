@@ -1,17 +1,19 @@
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
+import '../services/engagement.dart';
 import '../theme.dart';
 import 'closet.dart';
 import 'insights.dart';
 import 'planner.dart';
 import 'stylist.dart';
 
-class Shell extends StatefulWidget {
+class Shell extends ConsumerStatefulWidget {
   const Shell({super.key});
   @override
-  State<Shell> createState() => _ShellState();
+  ConsumerState<Shell> createState() => _ShellState();
 }
 
-class _ShellState extends State<Shell> {
+class _ShellState extends ConsumerState<Shell> {
   int i = 0;
   static const tabs = [
     (Icons.checkroom, 'Closet'), (Icons.calendar_month, 'Planner'), (Icons.auto_awesome, 'AI Stylist'), (Icons.insights, 'Insights'),
@@ -39,7 +41,10 @@ class _ShellState extends State<Shell> {
                     button: true, selected: i == n, label: tabs[n].$2,
                     child: GestureDetector(
                       behavior: HitTestBehavior.opaque,
-                      onTap: () => setState(() => i = n),
+                      onTap: () {
+                        if (n != i) maybeAskForReview(context, ref, ReviewTrigger.navigation);
+                        setState(() => i = n);
+                      },
                       child: Column(mainAxisSize: MainAxisSize.min, children: [
                         AnimatedContainer(
                           duration: const Duration(milliseconds: 200),

@@ -6,8 +6,8 @@ Deno.env.set("SUPABASE_SERVICE_ROLE_KEY", "x");
 import { assert, assertEquals, assertStringIncludes } from "jsr:@std/assert@1";
 const m = await import("./index.ts");
 
-type Quota = { allowed: boolean; reason: string; plan: string; calls_today: number; limit: number };
-const OK: Quota = { allowed: true, reason: "OK", plan: "trial", calls_today: 1, limit: 300 };
+type Quota = { allowed: boolean; reason: string; calls_today?: number; limit?: number; active_until?: string };
+const OK: Quota = { allowed: true, reason: "OK", calls_today: 1, limit: 8, active_until: "2027-01-01T00:00:00Z" };
 
 function setup(opts: { quota?: Quota; gemini?: (url: string, init?: RequestInit) => Response | Promise<Response>; user?: boolean } = {}) {
   const calls = { consume: 0, refund: 0, gemini: [] as { url: string; init?: RequestInit }[] };
@@ -65,18 +65,38 @@ Deno.test("400 for unknown action, bad JSON, empty wardrobe, bad category, overs
   assertEquals(calls.consume, 0);
 });
 
-Deno.test("402 TRIAL_EXPIRED when the free quota is used up; Gemini is never called", async () => {
-  const { handle, calls } = setup({ quota: { allowed: false, reason: "TRIAL_EXPIRED", plan: "free", calls_today: 3, limit: 3 } });
+Deno.test("402 PASS_EXPIRED with the shop renewal message; Gemini is never called", async () => {
+  const { handle, calls } = setup({ quota: { allowed: false, reason: "PASS_EXPIRED", active_until: "2026-01-01T00:00:00Z" } });
   const r = await handle(post(lookBody()));
   assertEquals(r.status, 402);
-  assertEquals(await r.json(), { error: "TRIAL_EXPIRED", message: "Upgrade to Pro to unlock unlimited AI styling" });
+  const j = await r.json();
+  assertEquals(j.error, "PASS_EXPIRED");
+  assertStringIncludes(j.message, "Shri Radha Krishna Jewellers (6 Netaji Street, Tilak Road)");
+  assertStringIncludes(j.message, "6-digit unlock code");
   assertEquals(calls.gemini.length, 0);
   assertEquals(calls.refund, 0);
 });
 
-Deno.test("429 on the daily fair-use cap", async () => {
-  const { handle } = setup({ quota: { allowed: false, reason: "FAIR_USE", plan: "pro", calls_today: 300, limit: 300 } });
-  assertEquals((await handle(post(lookBody()))).status, 429);
+Deno.test("429 DAILY_LIMIT once today's AI styles are used", async () => {
+  const { handle } = setup({ quota: { allowed: false, reason: "DAILY_LIMIT", calls_today: 8, limit: 8 } });
+  const r = await handle(post(lookBody()));
+  assertEquals(r.status, 429);
+  const j = await r.json();
+  assertEquals(j.error, "DAILY_LIMIT");
+  assertStringIncludes(j.message, "8 AI styles");
+});
+
+Deno.test("event + jewellery tone reach the prompt; jewellery is a valid wardrobe category", async () => {
+  const { handle, calls } = setup({ gemini: () => geminiOk({ itemIds: ["4", "3", "5"] }) });
+  const w = [...wardrobe, { id: "5", name: "Kundan Jhumka", category: "jewellery", colour: "Gold" }];
+  const r = await handle(post(lookBody({ wardrobe: w, occasion: "Wedding", event: "Didi ki shaadi, 12 Dec", tone: "rose" })));
+  assertEquals(r.status, 200);
+  const prompt: string = JSON.parse(String(calls.gemini[0].init!.body)).contents[0].parts[0].text;
+  assertStringIncludes(prompt, JSON.stringify("Didi ki shaadi, 12 Dec"));
+  assertStringIncludes(prompt, "rose gold jewellery");
+  assertStringIncludes(prompt, "0-3 jewellery pieces");
+  const bad = setup().handle;
+  assertEquals((await bad(post(lookBody({ tone: "platinum" })))).status, 200); // unknown tone is ignored, not an error
 });
 
 Deno.test("tag_photo: sends the image to Gemini with the SERVER key and returns parsed JSON", async () => {
@@ -86,7 +106,7 @@ Deno.test("tag_photo: sends the image to Gemini with the SERVER key and returns 
   const j = await r.json();
   assertEquals(j.data, { name: "Olive Shirt", category: "top" });
   assertEquals(j.model, "gemini-2.5-flash");
-  assertEquals(j.plan, "trial");
+  assertEquals(j.limit, 8);
   const g = calls.gemini[0];
   assertStringIncludes(g.url, "gemini-2.5-flash:generateContent");
   assertEquals((g.init!.headers as Record<string, string>)["x-goog-api-key"], "SERVER_KEY");

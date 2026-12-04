@@ -1,6 +1,6 @@
 name: Deploy Supabase Edge Functions
 
-# Deploys the server functions (gemini-proxy, delete-account) from this repo to Supabase.
+# Deploys the server functions (gemini-proxy, delete-account, pin-auth) from this repo to Supabase.
 # Runs when the function code changes, or by hand: Actions → Deploy Edge Functions → Run workflow.
 on:
   push:
@@ -21,7 +21,7 @@ jobs:
         working-directory: stylevault/supabase/functions
         env: { STYLEVAULT_NO_SERVE: '1' }
         run: |
-          for fn in gemini-proxy delete-account; do
+          for fn in gemini-proxy delete-account pin-auth; do
             (cd "$fn" && deno check index.ts)
           done
       - uses: supabase/setup-cli@v1
@@ -45,3 +45,4 @@ jobs:
           # "--no-verify-jwt": the functions check the user's login themselves.
           supabase functions deploy gemini-proxy --yes --project-ref "$PROJECT_REF" --no-verify-jwt
           supabase functions deploy delete-account --yes --project-ref "$PROJECT_REF" --no-verify-jwt
+          supabase functions deploy pin-auth --yes --project-ref "$PROJECT_REF" --no-verify-jwt

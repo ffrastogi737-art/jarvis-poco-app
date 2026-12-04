@@ -61,7 +61,7 @@ class _AddClothingScreenState extends ConsumerState<AddClothingScreen> with Sing
   Future<void> pick(ImageSource src) async {
     final messenger = ScaffoldMessenger.of(context);
     try {
-      final x = await ImagePicker().pickImage(source: src, maxWidth: 1200, imageQuality: 85);
+      final x = await ImagePicker().pickImage(source: src, maxWidth: 1000, maxHeight: 1000, imageQuality: 70); // ≈100-150 KB JPEG
       if (x == null) { if (path.isEmpty && mounted && widget.source != null) Navigator.pop(context); return; }
       final uid = ref.read(authApiProvider).current?.id;
       if (uid == null) throw const AuthFailure('Please sign in again');
@@ -73,6 +73,7 @@ class _AddClothingScreenState extends ConsumerState<AddClothingScreen> with Sing
       final bytes = await x.readAsBytes();
       await images.write(rel, bytes);
       final file = images.fileFor(rel);
+      await FileImage(file).evict(); // a retake reuses the same path: drop the old picture from the image cache
       setState(() { path = file.path; analysing = true; });
       ctl.repeat();
       final results = await Future.wait<Object?>([
@@ -170,11 +171,12 @@ class _AddClothingScreenState extends ConsumerState<AddClothingScreen> with Sing
           Container(
             padding: const EdgeInsets.all(14), decoration: cardDeco(context),
             child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-              Text(detectedBy == null ? 'Edit anything' : 'Detected ${detectedBy == 'AI' ? 'by AI' : 'on-device'} ✓ — edit anything', style: const TextStyle(color: C.primary, fontWeight: FontWeight.w700)),
+              Text('Review & Edit Tags', key: const Key('review-tags'), style: heading(18)),
+              Text(detectedBy == null ? 'Check the details, then save' : 'Detected ${detectedBy == 'AI' ? 'by AI' : 'on-device'} ✓ — fix anything that is wrong', style: const TextStyle(color: C.primary, fontSize: 12)),
               const SizedBox(height: 10),
               TextField(controller: name, decoration: const InputDecoration(labelText: 'Name (e.g. Olive Linen Shirt)')),
               const SizedBox(height: 10),
-              Wrap(spacing: 8, runSpacing: 8, children: [for (final c in Cat.values) Pill(catLabel[c]!, selected: cat == c, onTap: () => setState(() => cat = c))]),
+              Wrap(spacing: 8, runSpacing: 8, children: [for (final c in catLabel.keys) Pill(catLabel[c]!, selected: cat == c, onTap: () => setState(() => cat = c))]),
               const SizedBox(height: 10),
               TextField(controller: type, decoration: const InputDecoration(labelText: 'Type (shirt, jeans, saree, heels…)')),
               Row(children: [

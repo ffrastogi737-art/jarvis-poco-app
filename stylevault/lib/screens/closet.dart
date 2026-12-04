@@ -129,7 +129,7 @@ class _MyClosetState extends ConsumerState<_MyCloset> {
   String q = '';
   bool favOnly = false;
   String? collection;
-  static const cats = [(null, 'All', Icons.apps), (Cat.top, 'Tops', Icons.checkroom), (Cat.bottom, 'Bottoms', Icons.straighten), (Cat.outer, 'Outer', Icons.dry_cleaning), (Cat.shoes, 'Shoes', Icons.directions_walk), (Cat.accessory, 'Accessories', Icons.watch), (Cat.dress, 'Dresses', Icons.woman), (Cat.ethnic, 'Ethnic', Icons.auto_awesome)];
+  static const cats = [(null, 'All', Icons.apps), (Cat.top, 'Tops', Icons.checkroom), (Cat.bottom, 'Bottoms', Icons.straighten), (Cat.outer, 'Outer', Icons.dry_cleaning), (Cat.shoes, 'Footwear', Icons.directions_walk), (Cat.accessory, 'Accessories', Icons.watch), (Cat.dress, 'Dresses', Icons.woman), (Cat.ethnic, 'Ethnic', Icons.auto_awesome), (Cat.jewellery, 'Jewellery', Icons.diamond_outlined)];
 
   @override
   Widget build(BuildContext context) {

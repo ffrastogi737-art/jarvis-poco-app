@@ -63,6 +63,8 @@ const _kw = <(String, Cat, String)>[
   ('jeans', Cat.bottom, 'jeans'), ('trousers', Cat.bottom, 'trousers'), ('pants', Cat.bottom, 'trousers'), ('shorts', Cat.bottom, 'shorts'),
   ('blazer', Cat.outer, 'blazer'), ('jacket', Cat.outer, 'jacket'), ('coat', Cat.outer, 'jacket'),
   ('sneaker', Cat.shoes, 'sneakers'), ('loafer', Cat.shoes, 'loafers'), ('boot', Cat.shoes, 'boots'), ('shoe', Cat.shoes, 'shoes'), ('footwear', Cat.shoes, 'shoes'),
+  ('necklace', Cat.jewellery, 'necklace'), ('earring', Cat.jewellery, 'earrings'), ('jhumka', Cat.jewellery, 'jhumka'),
+  ('bangle', Cat.jewellery, 'bangles'), ('bracelet', Cat.jewellery, 'bracelet'), ('jewel', Cat.jewellery, 'jewellery'),
   ('watch', Cat.accessory, 'watch'), ('sunglasses', Cat.accessory, 'sunglasses'), ('glasses', Cat.accessory, 'sunglasses'), ('belt', Cat.accessory, 'belt'),
 ];
 

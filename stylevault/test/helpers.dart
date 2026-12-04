@@ -5,6 +5,7 @@ import 'package:material_ui/material_ui.dart' show Color;
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 import 'package:stylevault/backend/backend.dart';
 import 'package:stylevault/backend/errors.dart';
+import 'package:stylevault/backend/retail.dart';
 import 'package:stylevault/data/db.dart';
 import 'package:stylevault/data/image_store.dart';
 import 'package:stylevault/data/models.dart';
@@ -39,9 +40,11 @@ class FakeAuth implements AuthApi {
   Stream<AppUser?> get changes => _c.stream;
   void emit(AppUser? u) { user = u; _c.add(u); }
   @override
-  Future<void> signInWithPassword(String email, String password) async { calls.add('login:$email'); if (password == 'wrongpw') throw const AuthFailure('Wrong email or password'); emit(AppUser('u1', email)); }
-  @override
-  Future<bool> signUp(String email, String password) async { calls.add('signup:$email'); return false; }
+  Future<void> signInWithPin(String phone, String pin, {bool create = false, String name = ''}) async {
+    calls.add('${create ? 'signup' : 'login'}:$phone:$name');
+    if (pin == '0000') throw const AuthFailure('Wrong PIN. 4 tries left.');
+    emit(AppUser('u1', null));
+  }
   @override
   Future<void> signInWithGoogle() async { calls.add('google'); emit(const AppUser('u1', 'g@x.com')); }
   @override
@@ -49,7 +52,7 @@ class FakeAuth implements AuthApi {
 }
 
 class FakeBackend implements Backend {
-  Map<String, dynamic>? profileRow, entitlementRow;
+  Map<String, dynamic>? profileRow;
   Object? profileError;
   final upserts = <Map<String, dynamic>>[];
   final aiBodies = <Map<String, dynamic>>[];
@@ -60,8 +63,6 @@ class FakeBackend implements Backend {
   Future<Map<String, dynamic>?> fetchProfile(String uid) async { if (profileError != null) throw profileError!; return profileRow; }
   @override
   Future<void> upsertProfile(Map<String, dynamic> row) async { upserts.add(row); profileRow = row; }
-  @override
-  Future<Map<String, dynamic>?> fetchEntitlement(String uid) async => entitlementRow;
   @override
   Future<Map<String, dynamic>> callAi(Map<String, dynamic> body) { aiBodies.add(body); return ai != null ? ai!(body) : Future.error(const AiException('AI not configured in test')); }
   @override
@@ -131,3 +132,40 @@ Future<Database> freshDb() async {
 }
 
 ImageStore tempImages() => ImageStore(Directory.systemTemp.createTempSync('svimg').path);
+
+/// In-memory shop side (codes, catalogue, holds) for widget tests.
+class FakeRetail implements RetailApi {
+  Map<String, dynamic> cfg = {};
+  final pieces = <ShopPiece>[];
+  final links = <AffLink>[];
+  final holds = <String>[];
+  final redeemed = <(String, String)>[];
+  final saved = <ShopPiece>[];
+  Map<String, dynamic> Function(String code, String referral)? onRedeem;
+  int codesMade = 0;
+  @override
+  Future<Map<String, dynamic>> config() async => cfg;
+  @override
+  Future<List<ShopPiece>> jewellery() async => pieces;
+  @override
+  Future<List<AffLink>> affiliateLinks() async => links;
+  @override
+  Future<void> hold(String id) async => holds.add(id);
+  @override
+  Future<Map<String, dynamic>> redeem(String code, String referral) async {
+    redeemed.add((code, referral));
+    return onRedeem?.call(code, referral) ?? {'ok': false, 'error': 'INVALID_CODE'};
+  }
+  @override
+  String imageUrl(String path) => '';
+  @override
+  Future<String> createCode() async => '${482910 + codesMade++}';
+  @override
+  Future<List<Map<String, dynamic>>> codes() async => [];
+  @override
+  Future<void> saveJewellery(ShopPiece p, Uint8List? photo) async => saved.add(p);
+  @override
+  Future<List<Lead>> leads() async => [Lead(id: 'r1', status: 'held', itemTitle: 'Kundan Set', name: 'Asha', phone: '919876543210', createdAt: DateTime.now(), expiresAt: DateTime.now().add(const Duration(hours: 20)))];
+  @override
+  Future<void> setLeadStatus(String id, String status) async {}
+}

@@ -14,6 +14,7 @@ Kind kindOf(Item i) {
     Cat.accessory => has(['watch']) ? Kind.watch : has(['glass']) ? Kind.sunglasses : has(['belt']) ? Kind.belt : Kind.bag,
     Cat.dress => Kind.dress,
     Cat.ethnic => Kind.ethnic,
+    Cat.jewellery => Kind.watch, // shortcut: no jewellery drawing; real photos are the normal case
   };
 }
 
