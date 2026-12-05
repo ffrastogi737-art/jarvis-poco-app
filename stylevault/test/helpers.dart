@@ -168,6 +168,13 @@ class FakeRetail implements RetailApi {
   Future<List<Lead>> leads() async => [Lead(id: 'r1', status: 'held', itemTitle: 'Kundan Set', name: 'Asha', phone: '919876543210', createdAt: DateTime.now(), expiresAt: DateTime.now().add(const Duration(hours: 20)))];
   @override
   Future<void> setLeadStatus(String id, String status) async {}
+  final allLinks = <AffLink>[];
+  @override
+  Future<List<AffLink>> allAffiliateLinks() async => allLinks;
+  @override
+  Future<void> saveAffiliateLink(AffLink l, Uint8List? photo) async => allLinks.add(l);
+  @override
+  Future<void> deleteAffiliateLink(AffLink l) async => allLinks.removeWhere((x) => x.id == l.id);
   final refs = <StyleRef>[];
   @override
   Future<List<StyleRef>> styleRefs() async => refs;

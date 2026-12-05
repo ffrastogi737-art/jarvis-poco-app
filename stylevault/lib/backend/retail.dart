@@ -42,10 +42,13 @@ class ShopPiece {
 
 /// A hand-picked affiliate product (`curated_affiliate_links`).
 class AffLink {
-  final String category, keyword, store, title, url;
-  const AffLink({this.category = '', this.keyword = '', this.store = '', required this.title, required this.url});
-  factory AffLink.fromRow(Map<String, dynamic> r) =>
-      AffLink(category: '${r['category'] ?? ''}', keyword: '${r['keyword'] ?? ''}', store: '${r['store'] ?? ''}', title: '${r['title'] ?? ''}', url: '${r['url'] ?? ''}');
+  final String id, category, keyword, store, title, url, imagePath;
+  final bool isActive;
+  const AffLink({this.id = '', this.category = '', this.keyword = '', this.store = '', required this.title, required this.url, this.imagePath = '', this.isActive = true});
+  factory AffLink.fromRow(Map<String, dynamic> r) => AffLink(
+      id: '${r['id'] ?? ''}', category: '${r['category'] ?? ''}', keyword: '${r['keyword'] ?? ''}', store: '${r['store'] ?? ''}', title: '${r['title'] ?? ''}',
+      url: '${r['url'] ?? ''}', imagePath: '${r['image_path'] ?? ''}', isActive: r['is_active'] != false);
+  Map<String, dynamic> toRow() => {'id': id, 'category': category, 'keyword': keyword.trim(), 'store': store.trim(), 'title': title.trim(), 'url': url.trim(), 'image_path': imagePath, 'is_active': isActive};
 }
 
 /// A 24-hour hold, with who made it (owner view).
@@ -91,6 +94,9 @@ abstract class RetailApi {
   Future<void> saveJewellery(ShopPiece p, Uint8List? photo);
   Future<List<Lead>> leads();
   Future<void> setLeadStatus(String id, String status);
+  Future<List<AffLink>> allAffiliateLinks();
+  Future<void> saveAffiliateLink(AffLink l, Uint8List? photo);
+  Future<void> deleteAffiliateLink(AffLink l);
   Future<List<StyleRef>> styleRefs();
   Future<void> addStyleRef(String keyword, String category, Uint8List photo);
   Future<void> deleteStyleRef(StyleRef r);
@@ -151,6 +157,24 @@ class SupabaseRetail implements RetailApi {
   @override
   Future<void> setLeadStatus(String id, String status) async { await _c.from('shop_reservations').update({'status': status}).eq('id', id); }
 
+  @override
+  Future<List<AffLink>> allAffiliateLinks() async => [for (final r in await _c.from('curated_affiliate_links').select().order('sort').order('title')) AffLink.fromRow(r)];
+  @override
+  Future<void> saveAffiliateLink(AffLink l, Uint8List? photo) async {
+    var row = l.toRow();
+    if (photo != null) {
+      final path = 'ref/${const Uuid().v4()}.jpg';
+      await _c.storage.from('shop').uploadBinary(path, photo, fileOptions: const FileOptions(contentType: 'image/jpeg'));
+      if (l.imagePath.isNotEmpty) await _c.storage.from('shop').remove([l.imagePath]).catchError((_) => <FileObject>[]);
+      row = {...row, 'image_path': path};
+    }
+    await _c.from('curated_affiliate_links').upsert(row);
+  }
+  @override
+  Future<void> deleteAffiliateLink(AffLink l) async {
+    await _c.from('curated_affiliate_links').delete().eq('id', l.id);
+    if (l.imagePath.isNotEmpty) await _c.storage.from('shop').remove([l.imagePath]).catchError((_) => <FileObject>[]);
+  }
   @override
   Future<List<StyleRef>> styleRefs() async => [for (final r in await _c.from('style_refs').select().order('created_at', ascending: false)) StyleRef.fromRow(r)];
   @override

@@ -13,13 +13,13 @@ class OwnerPanel extends StatelessWidget {
   const OwnerPanel({super.key});
   @override
   Widget build(BuildContext context) => DefaultTabController(
-        length: 4,
+        length: 5,
         child: Scaffold(
           appBar: AppBar(
             title: Text('Shop Owner', style: heading(22)),
-            bottom: const TabBar(tabs: [Tab(text: 'Unlock codes'), Tab(text: 'Catalogue'), Tab(text: 'Photos'), Tab(text: 'Leads')]),
+            bottom: const TabBar(isScrollable: true, tabAlignment: TabAlignment.start, tabs: [Tab(text: 'Unlock codes'), Tab(text: 'Catalogue'), Tab(text: 'Photos'), Tab(text: 'Links'), Tab(text: 'Leads')]),
           ),
-          body: const TabBarView(children: [_Codes(), _Catalogue(), _Photos(), _Leads()]),
+          body: const TabBarView(children: [_Codes(), _Catalogue(), _Photos(), _Links(), _Leads()]),
         ),
       );
 }
@@ -312,6 +312,124 @@ class _RefEditorState extends ConsumerState<_RefEditor> {
               items: [for (final c in _refCats) DropdownMenuItem(value: c, child: Text(c[0].toUpperCase() + c.substring(1)))], onChanged: (v) => setState(() => category = v!)),
           const SizedBox(height: 20),
           FilledButton(onPressed: busy ? null : _save, child: Text(busy ? 'Saving…' : 'Save photo')),
+        ]),
+      );
+}
+
+// ───────────────────────── 2c. affiliate links pasted by the owner ─────────────────────────
+final _allLinksProvider = FutureProvider.autoDispose((ref) => ref.read(retailProvider).allAffiliateLinks());
+
+class _Links extends ConsumerWidget {
+  const _Links();
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final api = ref.read(retailProvider);
+    return Scaffold(
+      floatingActionButton: FloatingActionButton.extended(
+        onPressed: () => Navigator.push(context, MaterialPageRoute<void>(builder: (_) => const _LinkEditor())), icon: const Icon(Icons.add_link), label: const Text('Add link')),
+      body: ref.watch(_allLinksProvider).when(
+        loading: () => const Center(child: CircularProgressIndicator()),
+        error: (e, _) => Center(child: Text('Could not load links: $e')),
+        data: (links) => links.isEmpty
+            ? const Padding(padding: EdgeInsets.all(24), child: Center(child: Text('No links yet. Paste an affiliate link for one product with a keyword, e.g. "block heels": when the stylist suggests that, Buy Now opens your link.', textAlign: TextAlign.center, style: TextStyle(color: C.grey))))
+            : ListView(padding: const EdgeInsets.fromLTRB(16, 16, 16, 90), children: [
+                for (final l in links)
+                  ListTile(
+                    contentPadding: const EdgeInsets.symmetric(vertical: 4),
+                    leading: ClipRRect(borderRadius: BorderRadius.circular(10), child: ShopImage(api.imageUrl(l.imagePath), size: 56)),
+                    title: Text(l.title, maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(fontWeight: FontWeight.w600, color: l.isActive ? null : C.grey)),
+                    subtitle: Text('${l.store.isEmpty ? 'Link' : l.store} · for "${l.keyword}"\n${l.url}', maxLines: 2, overflow: TextOverflow.ellipsis),
+                    isThreeLine: true,
+                    trailing: IconButton(icon: const Icon(Icons.delete_outline), tooltip: 'Delete link', onPressed: () async {
+                      await api.deleteAffiliateLink(l);
+                      ref.invalidate(_allLinksProvider);
+                      ref.invalidate(affiliateLinksProvider);
+                    }),
+                    onTap: () => Navigator.push(context, MaterialPageRoute<void>(builder: (_) => _LinkEditor(link: l))),
+                  ),
+              ]),
+      ),
+    );
+  }
+}
+
+class _LinkEditor extends ConsumerStatefulWidget {
+  final AffLink? link;
+  const _LinkEditor({this.link});
+  @override
+  ConsumerState<_LinkEditor> createState() => _LinkEditorState();
+}
+
+class _LinkEditorState extends ConsumerState<_LinkEditor> {
+  late final l = widget.link;
+  late final url = TextEditingController(text: l?.url ?? ''), keyword = TextEditingController(text: l?.keyword ?? ''), title = TextEditingController(text: l?.title ?? ''), store = TextEditingController(text: l?.store ?? '');
+  late bool active = l?.isActive ?? true;
+  Uint8List? photo;
+  bool busy = false;
+
+  @override
+  void dispose() { url.dispose(); keyword.dispose(); title.dispose(); store.dispose(); super.dispose(); }
+
+  Future<void> _pick() async {
+    final x = await ImagePicker().pickImage(source: ImageSource.gallery, maxWidth: 900, maxHeight: 900, imageQuality: 80);
+    if (x != null) { final b = await x.readAsBytes(); setState(() => photo = b); }
+  }
+
+  /// Guess the shop from the pasted link so you only have to paste.
+  String _guessStore(String u) {
+    final h = (Uri.tryParse(u.trim())?.host ?? '').toLowerCase();
+    for (final s in ['amazon', 'amzn', 'meesho', 'myntr', 'myntra', 'ajio', 'flipkart', 'fkrt', 'nykaa']) {
+      if (h.contains(s)) return switch (s) { 'amzn' => 'Amazon', 'myntr' => 'Myntra', 'fkrt' => 'Flipkart', _ => s[0].toUpperCase() + s.substring(1) };
+    }
+    return '';
+  }
+
+  Future<void> _save() async {
+    final u = url.text.trim();
+    if (!u.startsWith('https://') || keyword.text.trim().isEmpty) {
+      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Paste a link starting with https:// and type a keyword')));
+      return;
+    }
+    setState(() => busy = true);
+    try {
+      await ref.read(retailProvider).saveAffiliateLink(AffLink(
+        id: l?.id ?? const Uuid().v4(), keyword: keyword.text, store: store.text.trim().isEmpty ? _guessStore(u) : store.text,
+        title: title.text.trim().isEmpty ? keyword.text : title.text, url: u, imagePath: l?.imagePath ?? '', isActive: active), photo);
+      ref.invalidate(_allLinksProvider);
+      ref.invalidate(affiliateLinksProvider);
+      if (mounted) Navigator.pop(context);
+    } catch (e) {
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Could not save: $e')));
+    } finally {
+      if (mounted) setState(() => busy = false);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) => Scaffold(
+        appBar: AppBar(title: Text(l == null ? 'New link' : 'Edit link', style: heading(22))),
+        body: ListView(padding: const EdgeInsets.all(16), children: [
+          TextField(controller: url, keyboardType: TextInputType.url, decoration: const InputDecoration(labelText: 'Affiliate link (paste)')),
+          const SizedBox(height: 12),
+          TextField(controller: keyword, decoration: const InputDecoration(labelText: 'Keyword in the item name (e.g. block heels)')),
+          const SizedBox(height: 12),
+          TextField(controller: title, decoration: const InputDecoration(labelText: 'Product name (optional)')),
+          const SizedBox(height: 12),
+          TextField(controller: store, decoration: const InputDecoration(labelText: 'Shop (optional, e.g. Amazon, Myntra)')),
+          const SizedBox(height: 12),
+          GestureDetector(
+            onTap: _pick,
+            child: ClipRRect(borderRadius: BorderRadius.circular(20), child: Container(
+              height: 180, color: context.soft, alignment: Alignment.center,
+              child: photo != null
+                  ? Image.memory(photo!, fit: BoxFit.cover, width: double.infinity, height: 180)
+                  : (l?.imagePath ?? '').isNotEmpty
+                      ? SizedBox(height: 180, width: double.infinity, child: Image.network(ref.read(retailProvider).imageUrl(l!.imagePath), fit: BoxFit.cover, errorBuilder: (_, _, _) => const Icon(Icons.image_outlined)))
+                      : const Column(mainAxisSize: MainAxisSize.min, children: [Icon(Icons.add_photo_alternate_outlined, size: 36, color: C.grey), Text('Tap to add a product photo (optional)', style: TextStyle(color: C.grey))]),
+            )),
+          ),
+          SwitchListTile(contentPadding: EdgeInsets.zero, title: const Text('Show to customers'), value: active, onChanged: (v) => setState(() => active = v)),
+          FilledButton(onPressed: busy ? null : _save, child: Text(busy ? 'Saving…' : 'Save link')),
         ]),
       );
 }

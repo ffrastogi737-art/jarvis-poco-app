@@ -405,6 +405,18 @@ void main() {
     expect(rig.retail.refs, isEmpty);
     expect(find.text('block heels'), findsNothing);
 
+    await tapText(t, 'Links');
+    await tapText(t, 'Add link');
+    await t.enterText(find.byType(TextField).at(0), 'https://amzn.to/abc');
+    await t.enterText(find.byType(TextField).at(1), 'block heels');
+    await tapText(t, 'Save link');
+    final link = rig.retail.allLinks.single;
+    expect([link.url, link.keyword, link.store, link.title, link.isActive], ['https://amzn.to/abc', 'block heels', 'Amazon', 'block heels', true]);
+    expect(find.textContaining('for "block heels"'), findsOneWidget);
+    await t.tap(find.byTooltip('Delete link'));
+    await settle(t);
+    expect(rig.retail.allLinks, isEmpty);
+
     await tapText(t, 'Leads');
     expect(find.text('Asha · Kundan Set'), findsOneWidget);
     expect(find.textContaining('+919876543210'), findsOneWidget);

@@ -325,7 +325,10 @@ class _RecCard extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final photo = refFor(ref.watch(styleRefsProvider).value ?? const [], rec.category, '${rec.title} ${rec.query}');
-    final photoUrl = photo == null ? '' : ref.read(retailProvider).imageUrl(photo.imagePath);
+    // a hand-added link's own product photo beats a keyword reference photo
+    final linkPhoto = links.map((l) => l.imagePath).firstWhere((p) => p.isNotEmpty, orElse: () => '');
+    final path = linkPhoto.isNotEmpty ? linkPhoto : photo?.imagePath ?? '';
+    final photoUrl = path.isEmpty ? '' : ref.read(retailProvider).imageUrl(path);
     Widget art({bool label = true}) => Container(color: context.soft, padding: const EdgeInsets.all(12), child: Stack(children: [
           Positioned.fill(child: RecArt(category: rec.category, text: rec.title, color: rec.color)),
           if (label) const Positioned(left: 0, bottom: 0, child: Text('Similar style', style: TextStyle(color: C.grey, fontSize: 10))),
