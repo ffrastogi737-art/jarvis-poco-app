@@ -134,7 +134,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
           ListTile(
             key: const Key('owner-panel'), contentPadding: EdgeInsets.zero, leading: Icon(Icons.storefront, color: context.onTint),
             title: const Text('Shop owner panel'), subtitle: const Text('Unlock codes · Jewellery catalogue · Leads'),
-            trailing: const Icon(Icons.chevron_right), onTap: () => go(context, const OwnerPanel()),
+            trailing: const Icon(Icons.chevron_right), onTap: () => Navigator.push(context, MaterialPageRoute<void>(builder: (_) => const OwnerPanel())),
           ),
         const SizedBox(height: 22),
         PrimaryButton('Log out', icon: Icons.logout, sparkle: false, onTap: busy ? null : _logout),

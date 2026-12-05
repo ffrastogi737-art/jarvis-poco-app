@@ -100,7 +100,7 @@ class _Catalogue extends ConsumerWidget {
     final api = ref.read(retailProvider);
     return Scaffold(
       floatingActionButton: FloatingActionButton.extended(
-        onPressed: () => go(context, const JewelleryEditor()), icon: const Icon(Icons.add_a_photo), label: const Text('Add piece')),
+        onPressed: () => Navigator.push(context, MaterialPageRoute<void>(builder: (_) => const JewelleryEditor())), icon: const Icon(Icons.add_a_photo), label: const Text('Add piece')),
       body: list.when(
         loading: () => const Center(child: CircularProgressIndicator()),
         error: (e, _) => Center(child: Text('Could not load the catalogue: $e')),
@@ -120,7 +120,7 @@ class _Catalogue extends ConsumerWidget {
                         await api.saveJewellery(ShopPiece.fromRow({...p.toRow(), 'is_active': v}), null);
                         ref.invalidate(shopJewelleryProvider);
                       }),
-                      onTap: () => go(context, JewelleryEditor(piece: p)),
+                      onTap: () => Navigator.push(context, MaterialPageRoute<void>(builder: (_) => JewelleryEditor(piece: p))),
                     ),
                 ]),
               ),

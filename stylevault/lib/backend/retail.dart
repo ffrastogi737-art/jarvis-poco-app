@@ -148,9 +148,10 @@ final affiliateLinksProvider = FutureProvider.autoDispose<List<AffLink>>((ref) =
 
 // ───────────────────────── small pure helpers (unit-tested) ─────────────────────────
 /// Showroom pieces that suit this look: active, the chosen metal tone first, then ones made for the occasion.
-List<ShopPiece> showroomMatches(List<ShopPiece> all, {String occasion = '', String tone = ''}) {
+List<ShopPiece> showroomMatches(List<ShopPiece> all, {String occasion = '', String tone = '', List<String> tags = const []}) {
   final active = all.where((p) => p.isActive).toList();
-  int score(ShopPiece p) => (tone.isNotEmpty && p.tone == tone ? 2 : 0) + (p.occasions.any((o) => o.toLowerCase() == occasion.toLowerCase()) ? 1 : 0);
+  bool tagged(ShopPiece p) => tags.any((t) => t.length > 2 && '${p.title} ${p.category}'.toLowerCase().contains(t.toLowerCase()));
+  int score(ShopPiece p) => (tagged(p) ? 3 : 0) + (tone.isNotEmpty && p.tone == tone ? 2 : 0) + (p.occasions.any((o) => o.toLowerCase() == occasion.toLowerCase()) ? 1 : 0);
   return active..sort((a, b) => score(b).compareTo(score(a)));
 }
 
@@ -159,11 +160,25 @@ List<ShopPiece> showroomMatches(List<ShopPiece> all, {String occasion = '', Stri
 List<AffLink> completeTheLook(String category, String query, List<AffLink> curated, Map<String, dynamic> templates) {
   final q = query.toLowerCase();
   final hand = curated.where((l) => l.category == category && (l.keyword.isEmpty || q.contains(l.keyword.toLowerCase()))).toList();
-  if (hand.isNotEmpty) return hand;
+  return hand.isNotEmpty ? hand : searchLinks(category, query, templates);
+}
+
+/// Chat shopping ideas ("Golden Block Heels"): a curated link whose keyword appears in [text] wins; otherwise Meesho,
+/// Amazon and Myntra searches for [query] built from the `affiliate_tags` templates (which carry your affiliate tags).
+List<AffLink> linksForRec(String text, String query, List<AffLink> curated, Map<String, dynamic> templates) {
+  final t = text.toLowerCase();
+  final hand = curated.where((l) => l.keyword.isNotEmpty && t.contains(l.keyword.toLowerCase())).toList();
+  return hand.isNotEmpty ? hand : searchLinks('', query, templates, title: text);
+}
+
+List<AffLink> searchLinks(String category, String query, Map<String, dynamic> templates, {String? title}) {
+  const order = ['meesho', 'amazon', 'myntra'];
+  int rank(String k) { final i = order.indexOf(k); return i < 0 ? order.length : i; }
+  final keys = templates.keys.where((k) => '${templates[k]}'.startsWith('https://') && '${templates[k]}'.contains('{q}')).toList()
+    ..sort((a, b) => rank(a).compareTo(rank(b)));
   return [
-    for (final e in templates.entries)
-      if ('${e.value}'.startsWith('https://') && '${e.value}'.contains('{q}'))
-        AffLink(category: category, store: _storeName(e.key), title: '$query on ${_storeName(e.key)}', url: '${e.value}'.replaceAll('{q}', Uri.encodeQueryComponent(query))),
+    for (final k in keys)
+      AffLink(category: category, store: _storeName(k), title: '${title ?? query} on ${_storeName(k)}', url: '${templates[k]}'.replaceAll('{q}', Uri.encodeQueryComponent(query))),
   ];
 }
 

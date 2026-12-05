@@ -1,5 +1,6 @@
 import 'dart:convert';
 import 'dart:io';
+import 'dart:typed_data';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:google_fonts/google_fonts.dart';
@@ -15,6 +16,7 @@ import 'package:stylevault/engine/outfit_engine.dart';
 import 'package:stylevault/main.dart';
 import 'package:stylevault/screens/gate.dart';
 import 'package:stylevault/screens/onboarding.dart';
+import 'package:stylevault/screens/stylist.dart';
 import 'package:stylevault/services/geocode.dart';
 import 'package:stylevault/services/weather.dart';
 import 'package:stylevault/widgets/common.dart';
@@ -71,7 +73,7 @@ final asha = {'id': 'u1', 'display_name': 'Asha Rao', 'gender': 'women', 'city':
   'phone': '919876543210', 'referral_code': 'K7M2QX', 'active_until': DateTime.now().add(const Duration(days: 20, hours: 2)).toIso8601String(), 'is_owner': false, 'activated_once': true};
 
 Future<Rig> pumpApp(WidgetTester t, {bool signedIn = true, bool profile = true, List<Item>? wardrobe, bool configured = true, Object? profileError, List<GeoPlace>? cities,
-    Map<String, dynamic> profileExtra = const {}, FakeRetail? retail}) async {
+    Map<String, dynamic> profileExtra = const {}, FakeRetail? retail, Future<Uint8List?> Function(bool)? picker}) async {
   GoogleFonts.config.allowRuntimeFetching = false;
   // Tests use the wide 'Ahem' font, so pure overflow errors are ignored here (the layout is checked on real fonts separately).
   final prev = FlutterError.onError;
@@ -92,6 +94,7 @@ Future<Rig> pumpApp(WidgetTester t, {bool signedIn = true, bool profile = true, 
     wardrobeProvider.overrideWith(() => _Wardrobe(items)), looksProvider.overrideWith(_Looks.new), planProvider.overrideWith(() => _Plan(items)),
     weatherProvider.overrideWith((_) async => Weather.fallback), syncProvider.overrideWith(NoSync.new),
     retailProvider.overrideWithValue(shop),
+    if (picker != null) anchorPickerProvider.overrideWithValue(picker),
     citySearchProvider.overrideWithValue((q) async => cities ?? const [GeoPlace('Pune', 'Maharashtra', 'India', 18.52, 73.85, 'Asia/Kolkata')]),
   ], child: const StyleVaultApp()));
   await settle(t);
@@ -230,6 +233,10 @@ void main() {
     rig.backend.ai = (body) async {
       final items = (body['wardrobe'] as List).cast<Map>();
       String first(String cat) => items.firstWhere((e) => e['category'] == cat)['id'] as String;
+      if (body['action'] == 'stylist_chat') {
+        return {'ok': true, 'data': {'reply_text': 'Here is a birthday look!', 'matched_closet_ids': [first('top'), first('shoes')], 'jewellery_style_tags': [], 'recommended_tone': '',
+            'shopping_recommendations': [{'item_title': 'Golden Block Heels', 'reason': 'Dresses it up', 'search_query': 'golden block heels'}]}};
+      }
       return {'ok': true, 'data': {'itemIds': [first('top'), first('bottom'), first('shoes')], 'occasion': 'Birthday', 'why': 'Great for the weather.', 'reply': 'Here is a birthday look!'}};
     };
 
@@ -268,11 +275,13 @@ void main() {
     await t.tap(find.byIcon(Icons.arrow_forward));
     await settle(t, 900);
     expect(find.text('Here is a birthday look!'), findsOneWidget);
-    expect(find.text('From My Wardrobe'), findsOneWidget);
+    expect(find.text('From Your Closet'), findsOneWidget);
+    expect(find.text('Shop Suggested Items'), findsOneWidget);
+    expect(find.text('Golden Block Heels'), findsOneWidget);
     final chat = rig.backend.aiBodies.lastWhere((b) => b['action'] == 'stylist_chat');
     expect((chat['profile'] as Map)['name'], 'Asha Rao');
     expect((chat['profile'] as Map)['city'], 'Pune');
-    await t.tap(find.text('Another option'));
+    await t.tap(find.text('Show different style'));
     await settle(t, 900);
     expect(rig.backend.aiBodies.where((b) => b['action'] == 'stylist_chat').length, 2);
 
@@ -393,43 +402,98 @@ void main() {
     expect(find.textContaining('+919876543210'), findsOneWidget);
   });
 
-  testWidgets('AI look for an occasion + tone: swap and remove pieces, showroom match can be held for 24h, online links fill gaps', (t) async {
+  Map<String, dynamic> chatAnswer(Map body, {List<String> cats = const ['ethnic', 'shoes']}) {
+    final items = (body['wardrobe'] as List).cast<Map>();
+    return {'ok': true, 'data': {
+      'reply_text': 'Maroon glows with rose gold.',
+      'matched_closet_ids': [for (final c in cats) items.firstWhere((e) => e['category'] == c)['id']],
+      'jewellery_style_tags': ['kundan'], 'recommended_tone': 'Rose Gold',
+      'shopping_recommendations': [{'item_title': 'Golden Block Heels', 'reason': 'Lifts the saree', 'search_query': 'golden block heels'}],
+    }};
+  }
+
+  testWidgets('chat answer: closet cards, showroom with Hold + Choose this, shop links, Look Builder slots and Reset', (t) async {
     final shop = FakeRetail()
       ..pieces.add(const ShopPiece(id: 'j1', title: 'Rose Kundan Set', tone: 'rose', exchangeBadge: true, priceMin: 1200, priceMax: 1800, occasions: ['Wedding']))
-      ..cfg = {'affiliate_tags': {'amazon': 'https://www.amazon.in/s?k={q}&tag=srk-21'}};
+      ..cfg = {'affiliate_tags': {'amazon': 'https://www.amazon.in/s?k={q}&tag=srk-21', 'meesho': 'https://www.meesho.com/search?q={q}'}};
     final rig = await pumpApp(t, retail: shop);
-    rig.backend.ai = (body) async {
-      final items = (body['wardrobe'] as List).cast<Map>();
-      String first(String cat) => items.firstWhere((e) => e['category'] == cat)['id'] as String;
-      return {'ok': true, 'data': {'itemIds': [first('ethnic'), first('shoes')], 'occasion': 'Wedding', 'why': 'Maroon glows with rose gold.'}};
-    };
+    rig.backend.ai = (body) async => chatAnswer(body);
     await tapText(t, 'AI Stylist');
+    expect(find.byKey(const Key('look-builder')), findsNothing);
     await tapText(t, 'Rose Gold');
     await tapText(t, 'Wedding', ms: 1200);
     final body = rig.backend.aiBodies.last;
-    expect([body['action'], body['occasion'], body['tone']], ['todays_look', 'Wedding', 'rose']);
-    expect(find.text('Maroon Kurta Set'), findsWidgets);
+    expect(body['action'], 'stylist_chat');
+    expect(body['tone'], 'rose');
+    expect(body['message'], contains('Wedding'));
     expect(find.text('Maroon glows with rose gold.'), findsOneWidget);
+    expect(find.text('From Your Closet'), findsOneWidget);
+    expect(find.text('Explore Finishing Touches — Our Showroom'), findsOneWidget);
+    expect(find.text('Shop Suggested Items'), findsOneWidget);
+    expect(find.text('Under ₹500', skipOffstage: false), findsOneWidget); // quick refinement chips
+    expect(find.text('Heavy Bridal Look', skipOffstage: false), findsOneWidget);
+    expect(t.widget<Text>(find.byKey(const Key('look-count'))).data, 'Your look · 1 of 3 picked'); // closet match fills the outfit slot
 
-    await t.tap(find.descendant(of: find.byKey(const ValueKey('piece-s1')), matching: find.byTooltip('Swap')));
-    await settle(t);
-    expect(find.byKey(const ValueKey('piece-s2')), findsOneWidget); // White Sneakers → Brown Loafers
-    await t.tap(find.descendant(of: find.byKey(const ValueKey('piece-s2')), matching: find.byTooltip('Remove')));
-    await settle(t);
-    expect(find.byKey(const ValueKey('piece-s2')), findsNothing);
-
-    expect(find.text('Rose Kundan Set'), findsOneWidget);
+    final showroom = find.byKey(const Key('showroom'));
+    await t.ensureVisible(showroom);
     expect(find.text('50% Retail Exchange'), findsOneWidget);
-    await tapText(t, 'Hold at Shop (24h)');
+    await t.tap(find.descendant(of: showroom, matching: find.text('Hold at Shop (24h)')));
+    await settle(t);
     expect(shop.holds, ['j1']);
-    expect(find.text('Held ✓'), findsOneWidget);
-    expect(find.textContaining('on Amazon'), findsWidgets); // shoes were removed → a footwear search link appears
+    await t.tap(find.descendant(of: showroom, matching: find.text('Choose this')));
+    await settle(t);
+    expect(t.widget<Text>(find.byKey(const Key('look-count'))).data, 'Your look · 2 of 3 picked');
 
-    // reopening the same plan today is served from the phone: no second AI call
-    await pop(t);
-    final calls = rig.backend.aiBodies.length;
-    await tapText(t, 'Wedding', ms: 1200);
-    expect(rig.backend.aiBodies.length, calls);
+    await t.ensureVisible(find.text('Buy Now'));
+    await t.tap(find.text('Buy Now'));
+    await settle(t);
+    expect(find.text('Meesho'), findsOneWidget); // Meesho first, then Amazon (with the affiliate tag)
+    expect(find.text('Amazon'), findsOneWidget);
+    await t.tapAt(const Offset(10, 10));
+    await settle(t);
+    await t.tap(find.text('Choose this').last);
+    await settle(t);
+    expect(t.widget<Text>(find.byKey(const Key('look-count'))).data, 'Your look · 3 of 3 picked');
+
+    await tapText(t, 'Reset Look');
+    expect(find.byKey(const Key('look-builder')), findsNothing);
+  });
+
+  testWidgets('an empty closet still gets styling advice and things to buy (no "Add shoes" wall)', (t) async {
+    final rig = await pumpApp(t, wardrobe: []);
+    rig.backend.ai = (body) async => {'ok': true, 'data': {'reply_text': 'Wear a red lehenga with gold jewellery.', 'matched_closet_ids': [], 'jewellery_style_tags': [], 'recommended_tone': '',
+        'shopping_recommendations': [{'item_title': 'Red Lehenga', 'reason': 'Festive classic', 'search_query': 'red lehenga'}]}};
+    await tapText(t, 'AI Stylist');
+    await t.enterText(find.byType(TextField), 'diwali party ke liye kya pehnu?');
+    await t.tap(find.byIcon(Icons.arrow_forward));
+    await settle(t, 900);
+    final body = rig.backend.aiBodies.lastWhere((b) => b['action'] == 'stylist_chat');
+    expect(body['wardrobe'], isEmpty);
+    expect(find.text('Wear a red lehenga with gold jewellery.'), findsOneWidget);
+    expect(find.text('Red Lehenga'), findsOneWidget);
+    expect(find.text('From Your Closet'), findsNothing);
+    expect(find.textContaining('to generate outfits'), findsNothing);
+  });
+
+  testWidgets('the + button attaches an anchor photo that is sent with the message and fills the Outfit slot', (t) async {
+    final photo = base64Decode('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==');
+    final rig = await pumpApp(t, wardrobe: [], picker: (camera) async => camera ? null : photo);
+    rig.backend.ai = (body) async => {'ok': true, 'data': {'reply_text': 'That kurta is lovely — add a dupatta.', 'matched_closet_ids': [], 'jewellery_style_tags': ['jhumka'], 'recommended_tone': 'Antique', 'shopping_recommendations': []}};
+    await tapText(t, 'AI Stylist');
+    await t.tap(find.byKey(const Key('attach-btn')));
+    await settle(t);
+    await t.tap(find.text('Gallery'));
+    await settle(t);
+    expect(find.byKey(const Key('attach-preview')), findsOneWidget);
+    await t.enterText(find.byType(TextField), 'what goes with this?');
+    await t.tap(find.byIcon(Icons.arrow_forward));
+    await settle(t, 900);
+    final body = rig.backend.aiBodies.lastWhere((b) => b['action'] == 'stylist_chat');
+    expect(body['image'], base64Encode(photo));
+    expect(body['message'], 'what goes with this?');
+    expect(find.byKey(const Key('attach-preview')), findsNothing);
+    expect(find.text('That kurta is lovely — add a dupatta.'), findsOneWidget);
+    expect(t.widget<Text>(find.byKey(const Key('look-count'))).data, 'Your look · 1 of 3 picked');
   });
 
   testWidgets('a clothing item with a photo file shows the real photo, not the drawn icon', (t) async {

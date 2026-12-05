@@ -61,4 +61,19 @@ void main() {
     p.rated();
     expect(p.shouldAsk(ReviewTrigger.comeback), isFalse);
   });
+
+  test('chat shopping ideas: a curated link by keyword wins, otherwise Meesho, Amazon, Myntra searches with the affiliate tags', () {
+    const tpl = {'amazon': 'https://www.amazon.in/s?k={q}&tag=srk-21', 'myntra': 'https://www.myntra.com/{q}', 'meesho': 'https://www.meesho.com/search?q={q}', 'bad': 'http://x/{q}'};
+    final generated = linksForRec('Golden Block Heels', 'golden block heels', const [], tpl);
+    expect(generated.map((l) => l.store), ['Meesho', 'Amazon', 'Myntra']);
+    expect(generated[1].url, 'https://www.amazon.in/s?k=golden+block+heels&tag=srk-21');
+    const curated = [AffLink(keyword: 'heels', store: 'Amazon', title: 'Gold Heels', url: 'https://amzn.to/x')];
+    expect(linksForRec('Golden Block Heels', 'golden block heels', curated, tpl).single.url, 'https://amzn.to/x');
+    expect(linksForRec('Potli Bag', 'potli bag', curated, const {}), isEmpty);
+  });
+
+  test('showroom: the stylist\'s jewellery tags lift matching pieces to the top', () {
+    const all = [ShopPiece(id: 'a', title: 'Plain Chain', tone: 'rose'), ShopPiece(id: 'b', title: 'Antique Jhumka Earrings', tone: 'antique', category: 'earrings')];
+    expect(showroomMatches(all, tone: 'rose', tags: ['jhumka']).first.id, 'b');
+  });
 }

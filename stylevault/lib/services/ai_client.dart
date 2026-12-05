@@ -3,6 +3,7 @@ import 'dart:typed_data';
 import 'package:material_ui/material_ui.dart' show Color;
 import '../backend/backend.dart';
 import '../backend/profile.dart';
+import '../backend/retail.dart' show jewelleryTones;
 import '../data/models.dart';
 import '../engine/outfit_engine.dart';
 import 'weather.dart';
@@ -19,9 +20,42 @@ class Detection {
 }
 
 class AiLook {
-  final Outfit? outfit; // null = a chat reply that needs no outfit (greeting, general question)
+  final Outfit outfit;
   final String occasion, reply;
   const AiLook(this.outfit, this.occasion, this.reply);
+}
+
+/// Something worth buying that the closet lacks, e.g. "Golden Block Heels".
+class ShopRec {
+  final String title, reason, query;
+  const ShopRec(this.title, this.reason, this.query);
+}
+
+/// The stylist chat answer: advice, matching closet pieces, jewellery hints and things to buy. Any part may be empty.
+class ChatAnswer {
+  final String reply;
+  final List<Item> closet;
+  final List<String> tags;
+  final String tone; // 'yellow' | 'rose' | 'antique' | '' (key of [jewelleryTones])
+  final List<ShopRec> recs;
+  const ChatAnswer(this.reply, {this.closet = const [], this.tags = const [], this.tone = '', this.recs = const []});
+}
+
+/// Reads a `stylist_chat` answer. Unknown closet ids are dropped (the closet may be empty); never throws on missing parts.
+ChatAnswer parseChat(Map<String, dynamic> j, Map<String, Item> byShortId) {
+  String s(Object? v) => '${v ?? ''}'.trim();
+  final ids = {for (final v in (j['matched_closet_ids'] as List? ?? const [])) s(v)};
+  final label = s(j['recommended_tone']).toLowerCase();
+  return ChatAnswer(
+    s(j['reply_text']),
+    closet: [for (final id in ids) ?byShortId[id]],
+    tags: [for (final t in (j['jewellery_style_tags'] as List? ?? const [])) if (s(t).isNotEmpty) s(t)],
+    tone: jewelleryTones.entries.where((e) => e.value.toLowerCase() == label).firstOrNull?.key ?? '',
+    recs: [
+      for (final x in (j['shopping_recommendations'] as List? ?? const []))
+        if (x is Map && s(x['item_title']).isNotEmpty && s(x['search_query']).isNotEmpty) ShopRec(s(x['item_title']), s(x['reason']), s(x['search_query'])),
+    ],
+  );
 }
 
 Color? parseHex(Object? v) {
@@ -41,11 +75,10 @@ Detection parseDetection(Map<String, dynamic> j) {
 
 /// Turns a stylist answer into an outfit made ONLY of the user's visible items, or throws.
 /// An outfit is top + bottom, or ONE one-piece (dress / ethnic set), plus exactly one pair of shoes.
-AiLook parseLook(Map<String, dynamic> j, List<Item> wardrobe, Request r, {bool allowTextOnly = false}) {
+AiLook parseLook(Map<String, dynamic> j, List<Item> wardrobe, Request r) {
   final byId = {for (final i in wardrobe.where((i) => !i.hidden && i.id != null)) i.id!: i};
   final ids = [for (final v in (j['itemIds'] as List? ?? [])) '$v'];
   final text = '${j['reply'] ?? ''}'.trim();
-  if (ids.isEmpty && allowTextOnly && text.isNotEmpty) return AiLook(null, r.occasion, text);
   if (ids.isEmpty || ids.any((id) => !byId.containsKey(id)) || ids.toSet().length != ids.length) {
     throw FormatException('Answer used items that are not in your wardrobe: $ids');
   }
@@ -74,37 +107,49 @@ class AiClient {
     return parseDetection(Map<String, dynamic>.from(r['data'] as Map));
   }
 
-  /// [wardrobe] is the user's real wardrobe; the answer is validated against it. [question] set = chat mode.
-  Future<AiLook> suggest(List<Item> wardrobe, Request r, Weather wx, UserProfile profile,
-      {String? question, List<String> history = const [], List<Set<String>> avoid = const [], String event = '', String tone = ''}) async {
-    final now = DateTime.now();
-    final usable = [for (final i in wardrobe) if (!i.hidden && i.id != null) i];
-    final shortToReal = <String, String>{}, realToShort = <String, String>{};
-    final entries = <Map<String, Object?>>[];
-    for (var k = 0; k < usable.length; k++) {
-      final i = usable[k], s = '${k + 1}';
-      shortToReal[s] = i.id!;
-      realToShort[i.id!] = s;
+  /// Short ids ("1", "2", …) for the usable (visible) items, and the lookup back to the real items.
+  (List<Map<String, Object?>>, Map<String, Item>) _entries(List<Item> wardrobe) {
+    final now = DateTime.now(), entries = <Map<String, Object?>>[], byShort = <String, Item>{};
+    for (final i in wardrobe.where((i) => !i.hidden && i.id != null)) {
+      final s = '${byShort.length + 1}';
+      byShort[s] = i;
       entries.add({
         'id': s, 'name': i.name, 'category': i.cat.name, 'type': i.subType, 'colour': i.colorName, 'formality': formalityOf(i),
         'styles': i.styles, 'occasions': i.occasions, 'timesWorn': i.timesWorn,
         'lastWornDaysAgo': i.lastWorn == null ? null : now.difference(i.lastWorn!).inDays,
       });
     }
+    return (entries, byShort);
+  }
+
+  Map<String, Object?> _context(UserProfile profile, Weather wx, Request r) => {
+        'profile': {'name': profile.displayName, 'gender': profile.gender, 'city': profile.city, 'styleIdentity': profile.styleIdentity, 'fit': profile.fitPreference},
+        'weather': {'temp': wx.temp, 'condition': wx.condition, 'todayMax': wx.tempOn(DateTime.now())},
+        'occasion': r.occasion, 'style': r.style,
+      };
+
+  /// "Today's look": [wardrobe] is the user's real wardrobe and the answer is validated against it.
+  Future<AiLook> suggest(List<Item> wardrobe, Request r, Weather wx, UserProfile profile, {List<Set<String>> avoid = const []}) async {
+    final (entries, byShort) = _entries(wardrobe);
+    final realToShort = {for (final e in byShort.entries) e.value.id!: e.key};
     final res = await backend.callAi({
-      'action': question == null ? 'todays_look' : 'stylist_chat',
-      'wardrobe': entries,
-      'profile': {'name': profile.displayName, 'gender': profile.gender, 'city': profile.city, 'styleIdentity': profile.styleIdentity, 'fit': profile.fitPreference},
-      'weather': {'temp': wx.temp, 'condition': wx.condition, 'todayMax': wx.tempOn(now)},
-      'occasion': r.occasion, 'style': r.style,
+      'action': 'todays_look', 'wardrobe': entries, ..._context(profile, wx, r),
       'avoid': [for (final a in avoid) [for (final id in a) ?realToShort[id]]],
-      'message': ?question,
-      if (event.isNotEmpty) 'event': event,
-      if (tone.isNotEmpty) 'tone': tone,
-      if (question != null) 'history': history,
     });
     final data = Map<String, dynamic>.from(res['data'] as Map);
-    data['itemIds'] = [for (final v in (data['itemIds'] as List? ?? [])) shortToReal['$v'] ?? '?$v']; // unknown short id -> rejected below
-    return parseLook(data, wardrobe, r, allowTextOnly: question != null);
+    data['itemIds'] = [for (final v in (data['itemIds'] as List? ?? [])) byShort['$v']?.id ?? '?$v']; // unknown short id -> rejected below
+    return parseLook(data, wardrobe, r);
+  }
+
+  /// The conversational stylist. Works with an empty closet; [image] is an optional "anchor" garment photo (JPEG).
+  Future<ChatAnswer> chat(List<Item> wardrobe, Request r, Weather wx, UserProfile profile,
+      {required String message, List<String> history = const [], Uint8List? image, String tone = ''}) async {
+    final (entries, byShort) = _entries(wardrobe);
+    final res = await backend.callAi({
+      'action': 'stylist_chat', 'wardrobe': entries, ..._context(profile, wx, r), 'message': message, 'history': history,
+      if (image != null) ...{'image': base64Encode(image), 'mimeType': 'image/jpeg'},
+      if (tone.isNotEmpty) 'tone': tone,
+    });
+    return parseChat(Map<String, dynamic>.from(res['data'] as Map), byShort);
   }
 }

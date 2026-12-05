@@ -419,7 +419,7 @@ class TodayNotifier extends Notifier<Today> {
     try {
       final look = await ref.read(aiClientProvider).suggest(_w, r, _wx, _profile, avoid: [..._shown]);
       if (gen != _gen) return;
-      final o = look.outfit!; // no question asked, so an outfit is always returned
+      final o = look.outfit;
       await cacheTo?.call(o);
       _shown.add(_ids(o));
       state = Today(o, null, r, ai: true);

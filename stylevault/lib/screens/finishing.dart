@@ -31,7 +31,6 @@ class FinishingTouches extends ConsumerWidget {
     final config = ref.watch(appConfigProvider).value ?? const {};
     final curated = ref.watch(affiliateLinksProvider).value ?? const [];
     final templates = config['affiliate_tags'] is Map ? Map<String, dynamic>.from(config['affiliate_tags'] as Map) : <String, dynamic>{};
-    final api = ref.read(retailProvider);
     final gaps = missing(outfit, occasion, tone);
     return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
       Text('Explore Finishing Touches', style: heading(20)),
@@ -39,14 +38,7 @@ class FinishingTouches extends ConsumerWidget {
         const SizedBox(height: 10),
         const Text('Our Showroom Matches', style: TextStyle(fontWeight: FontWeight.w700)),
         const SizedBox(height: 8),
-        SizedBox(
-          height: 300,
-          child: ListView.separated(
-            key: const Key('showroom'), scrollDirection: Axis.horizontal, itemCount: matches.length,
-            separatorBuilder: (_, _) => const SizedBox(width: 12),
-            itemBuilder: (_, i) => _ShowroomCard(matches[i], api.imageUrl(matches[i].imagePath), shopInfo(config, matches[i].brand)),
-          ),
-        ),
+        ShowroomRow(matches),
       ],
       if (gaps.isNotEmpty) ...[
         const SizedBox(height: 16),
@@ -73,11 +65,34 @@ class FinishingTouches extends ConsumerWidget {
   }
 }
 
+/// Horizontal list of the shops' own pieces. With [onChoose] each card also gets a "Choose this" button (chat Look Builder).
+class ShowroomRow extends ConsumerWidget {
+  final List<ShopPiece> pieces;
+  final void Function(ShopPiece)? onChoose;
+  final String? chosenId;
+  const ShowroomRow(this.pieces, {super.key, this.onChoose, this.chosenId});
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final config = ref.watch(appConfigProvider).value ?? const {}, api = ref.read(retailProvider);
+    return SizedBox(
+      height: onChoose == null ? 300 : 336,
+      child: ListView.separated(
+        key: const Key('showroom'), scrollDirection: Axis.horizontal, itemCount: pieces.length,
+        separatorBuilder: (_, _) => const SizedBox(width: 12),
+        itemBuilder: (_, i) => _ShowroomCard(pieces[i], api.imageUrl(pieces[i].imagePath), shopInfo(config, pieces[i].brand),
+            onChoose: onChoose == null ? null : () => onChoose!(pieces[i]), chosen: chosenId == pieces[i].id),
+      ),
+    );
+  }
+}
+
 class _ShowroomCard extends ConsumerStatefulWidget {
   final ShopPiece piece;
   final String url;
   final Map<String, dynamic> shop;
-  const _ShowroomCard(this.piece, this.url, this.shop);
+  final VoidCallback? onChoose;
+  final bool chosen;
+  const _ShowroomCard(this.piece, this.url, this.shop, {this.onChoose, this.chosen = false});
   @override
   ConsumerState<_ShowroomCard> createState() => _ShowroomCardState();
 }
@@ -124,6 +139,10 @@ class _ShowroomCardState extends ConsumerState<_ShowroomCard> {
           Expanded(child: TextButton(onPressed: held || busy ? null : _hold, child: Text(held ? 'Held ✓' : 'Hold at Shop (24h)', style: const TextStyle(fontSize: 12)))),
           if (wa.isNotEmpty) IconButton(tooltip: 'Ask on WhatsApp', icon: const Icon(Icons.chat, color: Colors.green, size: 20), onPressed: () => openLink(context, wa)),
         ]),
+        if (widget.onChoose != null)
+          Padding(padding: const EdgeInsets.fromLTRB(8, 0, 8, 8), child: SizedBox(width: double.infinity, child: FilledButton(
+            onPressed: widget.onChoose, style: FilledButton.styleFrom(minimumSize: const Size.fromHeight(34), padding: EdgeInsets.zero),
+            child: Text(widget.chosen ? 'Chosen ✓' : 'Choose this', style: const TextStyle(fontSize: 12.5))))),
       ]),
     );
   }

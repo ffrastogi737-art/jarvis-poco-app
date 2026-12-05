@@ -1,73 +1,100 @@
+import 'dart:typed_data';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:image_picker/image_picker.dart';
 import 'package:material_ui/material_ui.dart';
 import '../backend/backend.dart';
+import '../backend/errors.dart';
 import '../backend/profile.dart';
 import '../backend/retail.dart';
 import '../data/db.dart';
 import '../engine/outfit_engine.dart';
 import '../services/ai.dart';
+import '../services/ai_client.dart';
+import '../services/engagement.dart';
 import '../services/weather.dart';
 import '../theme.dart';
 import '../widgets/common.dart';
+import 'finishing.dart';
+import 'look_builder.dart';
 import 'pass.dart';
-import 'result.dart';
 
 class ChatMsg {
   final bool user;
   final String text;
-  final Outfit? outfit;
-  final bool ai;
+  final Uint8List? photo; // anchor photo the customer attached
+  final ChatAnswer? answer; // AI reply: closet matches, jewellery hints, shopping ideas
+  final Outfit? outfit; // on-device fallback look
+  final String occasion;
+  final bool limit; // pass expired: show the unlock-code button
   final String? note; // small grey line, e.g. why Gemini was not used
-  const ChatMsg(this.user, this.text, [this.outfit, this.ai = false, this.note]);
+  const ChatMsg(this.user, this.text, {this.photo, this.answer, this.outfit, this.occasion = '', this.limit = false, this.note});
 }
+
+/// Picks an anchor photo (camera or gallery). Replaced in tests.
+final anchorPickerProvider = Provider<Future<Uint8List?> Function(bool camera)>((_) => (camera) async {
+      final x = await ImagePicker().pickImage(source: camera ? ImageSource.camera : ImageSource.gallery, maxWidth: 1000, maxHeight: 1000, imageQuality: 70);
+      return x?.readAsBytes();
+    });
 
 class ChatNotifier extends Notifier<List<ChatMsg>> {
   @override
-  List<ChatMsg> build() => [ChatMsg(false, 'Hi ${ref.read(profileProvider).value?.firstName ?? 'there'}! Ask me what to wear — e.g. "birthday party", "office meeting" or "kal shaadi hai".')];
+  List<ChatMsg> build() => [ChatMsg(false, 'Hi ${ref.read(profileProvider).value?.firstName ?? 'there'}! Ask me what to wear, or tap + to share a photo of an outfit — I will style it and suggest what to add. Hindi, Hinglish or English, all fine.')];
 
   LookSession? _session; // on-device fallback for "another one"
   static final _refine = RegExp(r'\b(another|different|other|else|change|more|less|dusra|doosra|dusri|aur koi|koi aur|nahi|nhi|pasand)\b', caseSensitive: false);
+  static final _hello = RegExp(r'^\s*(hi+|hello|hey+|namaste|yo|good (morning|evening|afternoon))\b', caseSensitive: false);
 
-  Future<void> send(WidgetRef r, String q) async {
+  Future<void> send(WidgetRef r, String q, {Uint8List? image, String tone = '', String occasion = ''}) async {
     q = q.trim();
-    if (q.isEmpty) return;
+    if (q.isEmpty && image == null) return;
     final profile = ref.read(profileProvider).value ?? const UserProfile();
     String line(ChatMsg m) => m.user
-        ? '${profile.firstName}: ${m.text}'
-        : 'Stylist: ${m.text}${m.outfit == null ? '' : ' [suggested ids ${m.outfit!.items.map((i) => i.id).join(',')}: ${m.outfit!.items.map((i) => i.name).join(', ')}]'}';
+        ? '${profile.firstName}: ${m.text}${m.photo == null ? '' : ' [sent a photo]'}'
+        : 'Stylist: ${m.text}${m.answer == null || m.answer!.closet.isEmpty ? '' : ' [closet: ${m.answer!.closet.map((i) => i.name).join(', ')}]'}'
+            '${m.answer == null || m.answer!.recs.isEmpty ? '' : ' [suggested buys: ${m.answer!.recs.map((x) => x.title).join(', ')}]'}';
     final history = [for (final m in state.skip(1).toList().reversed.take(10).toList().reversed) line(m)];
     final refine = _refine.hasMatch(q);
-    state = [...state, ChatMsg(true, q)];
-    final occ = parseOccasion(q), w = ref.read(wardrobeProvider).value ?? [], miss = missingFor(w);
-    if (RegExp(r'^\s*(hi+|hello|hey+|namaste|yo|good (morning|evening|afternoon))\b', caseSensitive: false).hasMatch(q) && occ == null) {
+    state = [...state, ChatMsg(true, q, photo: image)];
+    if (image != null) ref.read(lookBuilderProvider.notifier).setAnchor(image);
+    final occ = occasion.isNotEmpty ? occasion : parseOccasion(q);
+    if (image == null && occ == null && _hello.hasMatch(q)) {
       // A plain greeting needs no AI (and must not use up the free daily AI calls).
-      state = [...state, ChatMsg(false, "Hi ${profile.firstName}! 👋 Tell me where you're headed — office, a party, a date, a wedding — and I'll pick an outfit from your closet.")];
+      state = [...state, ChatMsg(false, "Hi ${profile.firstName}! 👋 Tell me where you're headed — office, a party, a date, a wedding — or share a photo of an outfit, and I'll style it.")];
       return;
     }
+    final w = ref.read(wardrobeProvider).value ?? [];
     String? note;
-    if (miss == null) {
-      try {
-        final wx = ref.read(weatherProvider).value ?? Weather.fallback;
-        final avoid = refine ? [for (final m in state) if (m.outfit != null) {for (final i in m.outfit!.items) ?i.id}] : <Set<String>>[];
-        final look = await ref.read(aiClientProvider).suggest(w, makeRequest(r, occ ?? 'Casual Outing'), wx, profile, question: q, history: history, avoid: avoid);
-        state = [...state, ChatMsg(false, look.reply, look.outfit, true)];
+    try {
+      final wx = ref.read(weatherProvider).value ?? Weather.fallback;
+      final a = await ref.read(aiClientProvider).chat(w, makeRequest(r, occ ?? 'Casual Outing'), wx, profile, message: q, history: history, image: image, tone: tone);
+      if (a.closet.isNotEmpty) ref.read(lookBuilderProvider.notifier).suggestOutfit(a.closet.first);
+      state = [...state, ChatMsg(false, a.reply.isEmpty ? 'Here are some ideas for you.' : a.reply, answer: a, occasion: occ ?? '')];
+      return;
+    } on AiLimitException catch (e) {
+      state = [...state, ChatMsg(false, e.message, limit: true)];
+      return;
+    } catch (e) {
+      note = '$e';
+    }
+    // The AI is unreachable: a closet-only look still works on the device, otherwise just say what went wrong.
+    final miss = missingFor(w);
+    if (image == null && miss == null) {
+      if (refine && occ == null && _session != null) {
+        final o = _session!.next();
+        state = [...state, ChatMsg(false, o == null ? "That's every combination I can make for this from your closet." : 'No problem — how about this instead? ${o.why}', outfit: o, note: '$note — answered on-device instead.')];
         return;
-      } catch (e) {
-        note = '$e — answered on-device instead.';
+      }
+      if (occ != null) {
+        final e = OutfitEngine();
+        _session = LookSession(e, e.rank(w, makeRequest(r, occ)));
+        final o = _session!.first();
+        if (o != null) {
+          state = [...state, ChatMsg(false, "Here's a stylish $occ look from your wardrobe. ${o.why}", outfit: o, note: '$note — answered on-device instead.')];
+          return;
+        }
       }
     }
-    if (refine && occ == null && _session != null) {
-      final o = _session!.next();
-      state = [...state, ChatMsg(false, o == null ? "That's every combination I can make for this from your closet — add a few more pieces for new ideas." : 'No problem — how about this instead? ${o.why}', o, false, note)];
-      return;
-    }
-    if (miss != null) { state = [...state, ChatMsg(false, miss, null, false, note)]; return; }
-    if (occ == null) { state = [...state, ChatMsg(false, 'Tell me the occasion — party, office, wedding, date, college, festival, travel or a casual outing.', null, false, note)]; return; }
-    final e = OutfitEngine();
-    _session = LookSession(e, e.rank(w, makeRequest(r, occ)));
-    final o = _session!.first();
-    if (o == null) { state = [...state, ChatMsg(false, 'I could not build an outfit for that yet.', null, false, note)]; return; }
-    state = [...state, ChatMsg(false, "Here's a stylish $occ look from your wardrobe. ${o.why}", o, false, note)];
+    state = [...state, ChatMsg(false, 'Sorry, I could not reach the stylist just now. $note')];
   }
 }
 
@@ -82,17 +109,38 @@ class StylistScreen extends ConsumerStatefulWidget {
 class _StylistScreenState extends ConsumerState<StylistScreen> {
   final input = TextEditingController(), scroll = ScrollController();
   bool busy = false;
+  Uint8List? attach; // photo waiting to be sent
+  String tone = '';
 
-  Future<void> send() async {
-    final t = input.text;
-    if (busy || t.trim().isEmpty) return;
+  Future<void> send([String? text, String occasion = '']) async {
+    final t = text ?? input.text, photo = attach;
+    if (busy || (t.trim().isEmpty && photo == null)) return;
     input.clear();
-    setState(() => busy = true);
-    await ref.read(chatProvider.notifier).send(ref, t);
+    setState(() { busy = true; attach = null; });
+    _toEnd();
+    await ref.read(chatProvider.notifier).send(ref, t, image: photo, tone: tone, occasion: occasion);
     if (!mounted) return;
     setState(() => busy = false);
-    await Future<void>.delayed(const Duration(milliseconds: 100));
-    if (scroll.hasClients) scroll.animateTo(scroll.position.maxScrollExtent, duration: const Duration(milliseconds: 250), curve: Curves.easeOut);
+    _toEnd();
+  }
+
+  Future<void> _toEnd() async {
+    await Future<void>.delayed(const Duration(milliseconds: 120));
+    if (mounted && scroll.hasClients) scroll.animateTo(scroll.position.maxScrollExtent, duration: const Duration(milliseconds: 250), curve: Curves.easeOut);
+  }
+
+  Future<void> _attach() async {
+    final camera = await showModalBottomSheet<bool>(context: context, builder: (c) => SafeArea(child: Column(mainAxisSize: MainAxisSize.min, children: [
+      ListTile(leading: const Icon(Icons.photo_camera), title: const Text('Camera'), onTap: () => Navigator.pop(c, true)),
+      ListTile(leading: const Icon(Icons.photo_library), title: const Text('Gallery'), onTap: () => Navigator.pop(c, false)),
+    ])));
+    if (camera == null) return;
+    try {
+      final bytes = await ref.read(anchorPickerProvider)(camera);
+      if (bytes != null && mounted) setState(() => attach = bytes);
+    } catch (_) {
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Could not open the photo — please try again')));
+    }
   }
 
   @override
@@ -101,6 +149,8 @@ class _StylistScreenState extends ConsumerState<StylistScreen> {
   @override
   Widget build(BuildContext context) {
     final msgs = ref.watch(chatProvider);
+    final picked = ref.watch(lookBuilderProvider.select((s) => s.picked));
+    final last = msgs.last;
     return Column(children: [
       Padding(
         padding: const EdgeInsets.fromLTRB(16, 16, 16, 8),
@@ -112,67 +162,170 @@ class _StylistScreenState extends ConsumerState<StylistScreen> {
           ])),
         ]),
       ),
+      if (picked > 0) const LookBuilderBar(),
       Expanded(
         child: ListView(controller: scroll, padding: const EdgeInsets.all(16), children: [
-          const LookPlanner(),
+          LookPlanner(tone: tone, onTone: (t) => setState(() => tone = t), onAsk: send),
           const SizedBox(height: 16),
-          for (final m in msgs) ...[
-            if (m.user)
-              Align(alignment: Alignment.centerRight, child: Container(margin: const EdgeInsets.only(bottom: 14), padding: const EdgeInsets.all(12), decoration: BoxDecoration(color: C.primary, borderRadius: BorderRadius.circular(18)), child: Text(m.text, style: const TextStyle(color: Colors.white))))
-            else ...[
-              Padding(padding: EdgeInsets.only(bottom: m.note == null ? 10 : 4), child: Text(m.text)),
-              if (m.note != null) Padding(padding: const EdgeInsets.only(bottom: 10), child: Text(m.note!, style: const TextStyle(color: C.grey, fontSize: 11.5))),
-              if (m.outfit != null)
-                Container(
-                  margin: const EdgeInsets.only(bottom: 14), padding: const EdgeInsets.all(12), decoration: cardDeco(context),
-                  child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                    ItemRow(m.outfit!.items, size: 64),
-                    const SizedBox(height: 10),
-                    Wrap(spacing: 8, runSpacing: 6, children: [const Tag('From My Wardrobe'), if (m.ai) const Tag('AI Stylist'), for (final t in m.outfit!.tags.take(3)) Tag(t)]),
-                  ]),
-                ),
-            ],
-          ],
-          if (!busy && msgs.length > 1 && !msgs.last.user && msgs.last.outfit != null)
+          for (final m in msgs) _Bubble(m),
+          if (!busy && msgs.length > 1 && !last.user && (last.answer != null || last.outfit != null))
             Wrap(spacing: 8, runSpacing: 8, children: [
-              for (final q in ['Another option', 'More formal', 'More casual'])
-                ActionChip(label: Text(q), avatar: const Icon(Icons.auto_awesome, size: 16, color: C.primary), onPressed: () { input.text = q; send(); }),
+              for (final q in ['Under ₹500', 'Heavy Bridal Look', 'Light Daily-Wear', 'Why this?', 'Show different style'])
+                ActionChip(label: Text(q), avatar: const Icon(Icons.auto_awesome, size: 16, color: C.primary), onPressed: () => send(q)),
             ]),
           if (busy) const Padding(padding: EdgeInsets.only(bottom: 14), child: Shimmer(h: 40)),
         ]),
       ),
+      if (attach != null)
+        Padding(
+          padding: const EdgeInsets.fromLTRB(16, 4, 16, 0),
+          child: Align(alignment: Alignment.centerLeft, child: Stack(clipBehavior: Clip.none, children: [
+            ClipRRect(borderRadius: BorderRadius.circular(12), child: Image.memory(attach!, key: const Key('attach-preview'), width: 64, height: 64, fit: BoxFit.cover, cacheWidth: 200)),
+            Positioned(right: -8, top: -8, child: GestureDetector(onTap: () => setState(() => attach = null), child: const CircleAvatar(radius: 11, backgroundColor: Colors.black87, child: Icon(Icons.close, size: 14, color: Colors.white)))),
+          ])),
+        ),
       Padding(
         padding: const EdgeInsets.all(12),
         child: Row(children: [
+          IconButton(key: const Key('attach-btn'), tooltip: 'Add a photo', onPressed: busy ? null : _attach, icon: const Icon(Icons.add_circle_outline, color: C.primary, size: 30)),
           Expanded(child: Container(padding: const EdgeInsets.symmetric(horizontal: 16), decoration: cardDeco(context, r: 30), child: TextField(controller: input, onSubmitted: (_) => send(), textInputAction: TextInputAction.send, decoration: const InputDecoration(hintText: 'Ask anything about style...', border: InputBorder.none, filled: false)))),
           const SizedBox(width: 8),
-          GestureDetector(onTap: send, child: const CircleAvatar(radius: 24, backgroundColor: C.primary, child: Icon(Icons.arrow_forward, color: Colors.white))),
+          GestureDetector(onTap: () => send(), child: const CircleAvatar(radius: 24, backgroundColor: C.primary, child: Icon(Icons.arrow_forward, color: Colors.white))),
         ]),
       ),
     ]);
   }
 }
 
-/// Quick look planning above the chat: festival card, occasion chips, an event planner and an optional jewellery tone.
-class LookPlanner extends ConsumerStatefulWidget {
-  const LookPlanner({super.key});
+class _Bubble extends ConsumerWidget {
+  final ChatMsg m;
+  const _Bubble(this.m);
   @override
-  ConsumerState<LookPlanner> createState() => _LookPlannerState();
+  Widget build(BuildContext context, WidgetRef ref) {
+    if (m.user) {
+      return Align(alignment: Alignment.centerRight, child: Container(
+        margin: const EdgeInsets.only(bottom: 14), padding: const EdgeInsets.all(8), decoration: BoxDecoration(color: C.primary, borderRadius: BorderRadius.circular(18)),
+        child: Column(crossAxisAlignment: CrossAxisAlignment.end, mainAxisSize: MainAxisSize.min, children: [
+          if (m.photo != null) ClipRRect(borderRadius: BorderRadius.circular(12), child: Image.memory(m.photo!, width: 150, height: 150, fit: BoxFit.cover, cacheWidth: 300)),
+          if (m.text.isNotEmpty) Padding(padding: const EdgeInsets.all(4), child: Text(m.text, style: const TextStyle(color: Colors.white))),
+        ]),
+      ));
+    }
+    final a = m.answer;
+    return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+      if (a != null) const Padding(padding: EdgeInsets.only(bottom: 4), child: Text('Stylist Advice', style: TextStyle(fontWeight: FontWeight.w700, color: C.primary, fontSize: 12.5))),
+      Padding(padding: EdgeInsets.only(bottom: m.note == null ? 10 : 4), child: Text(m.text)),
+      if (m.note != null) Padding(padding: const EdgeInsets.only(bottom: 10), child: Text(m.note!, style: const TextStyle(color: C.grey, fontSize: 11.5))),
+      if (m.limit) Padding(padding: const EdgeInsets.only(bottom: 10), child: FilledButton(onPressed: () => go(context, const PassScreen()), child: const Text('Enter unlock code'))),
+      if (m.outfit != null)
+        Container(
+          margin: const EdgeInsets.only(bottom: 14), padding: const EdgeInsets.all(12), decoration: cardDeco(context),
+          child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            ItemRow(m.outfit!.items, size: 64),
+            const SizedBox(height: 10),
+            Wrap(spacing: 8, runSpacing: 6, children: [const Tag('From My Wardrobe'), for (final t in m.outfit!.tags.take(3)) Tag(t)]),
+          ]),
+        ),
+      if (a != null) _Rich(a, m.occasion),
+    ]);
+  }
 }
 
-class _LookPlannerState extends ConsumerState<LookPlanner> {
-  static const chips = [('Wedding', 'Wedding'), ('Festival/Puja', 'Festival'), ('Party', 'Party'), ('Office', 'Office'), ('Casual', 'Casual Outing')];
-  String tone = '';
+/// The sections under a stylist answer: closet pieces, the showroom's jewellery, and things to buy online.
+class _Rich extends ConsumerWidget {
+  final ChatAnswer a;
+  final String occasion;
+  const _Rich(this.a, this.occasion);
 
-  void _open(String occasion, {String event = '', DateTime? date}) {
-    final base = makeRequest(ref, occasion);
-    go(context, ResultScreen(
-      request: Request(occasion, style: base.style, temp: base.temp, date: date ?? base.date),
-      plan: LookPlan(event: event, tone: tone),
-    ));
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final lb = ref.watch(lookBuilderProvider), look = ref.read(lookBuilderProvider.notifier);
+    final shop = ref.watch(shopJewelleryProvider).value ?? const [];
+    final config = ref.watch(appConfigProvider).value ?? const {};
+    final curated = ref.watch(affiliateLinksProvider).value ?? const [];
+    final templates = config['affiliate_tags'] is Map ? Map<String, dynamic>.from(config['affiliate_tags'] as Map) : <String, dynamic>{};
+    final matches = showroomMatches(shop, occasion: occasion, tone: a.tone, tags: a.tags).take(8).toList();
+    Widget title(String t) => Padding(padding: const EdgeInsets.only(top: 6, bottom: 8), child: Text(t, style: heading(18)));
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 14),
+      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        if (a.closet.isNotEmpty) ...[
+          title('From Your Closet'),
+          SizedBox(height: 190, child: ListView.separated(
+            key: const Key('closet-cards'), scrollDirection: Axis.horizontal, itemCount: a.closet.length, separatorBuilder: (_, _) => const SizedBox(width: 12),
+            itemBuilder: (_, i) {
+              final it = a.closet[i];
+              return Container(width: 120, padding: const EdgeInsets.all(8), decoration: cardDeco(context, r: 18), child: Column(children: [
+                ItemTile(it, size: 90),
+                const SizedBox(height: 4),
+                Text(it.name, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w600)),
+                const Spacer(),
+                SizedBox(width: double.infinity, child: FilledButton(onPressed: () => look.chooseOutfit(it), style: FilledButton.styleFrom(minimumSize: const Size.fromHeight(32), padding: EdgeInsets.zero),
+                    child: Text(lb.closet?.id == it.id ? 'Chosen ✓' : 'Choose this', style: const TextStyle(fontSize: 12)))),
+              ]));
+            },
+          )),
+        ],
+        if (matches.isNotEmpty) ...[
+          title('Explore Finishing Touches — Our Showroom'),
+          ShowroomRow(matches, onChoose: look.chooseJewellery, chosenId: lb.jewellery?.id),
+        ],
+        if (a.recs.isNotEmpty) ...[
+          title('Shop Suggested Items'),
+          for (final rec in a.recs) _RecCard(rec, linksForRec(rec.title, rec.query, curated, templates), chosen: lb.extra?.title == rec.title),
+          if (templates.isNotEmpty || curated.isNotEmpty)
+            const Text('Some links are affiliate links: we may earn a small commission at no extra cost to you.', style: TextStyle(color: C.grey, fontSize: 11)),
+        ],
+      ]),
+    );
+  }
+}
+
+class _RecCard extends ConsumerWidget {
+  final ShopRec rec;
+  final List<AffLink> links;
+  final bool chosen;
+  const _RecCard(this.rec, this.links, {required this.chosen});
+
+  Future<void> _buy(BuildContext context) async {
+    // No store templates configured yet: a plain Amazon search still gets the customer to the product.
+    final all = links.isNotEmpty ? links : [AffLink(store: 'Amazon', title: rec.title, url: 'https://www.amazon.in/s?k=${Uri.encodeQueryComponent(rec.query)}')];
+    if (all.length == 1) return openLink(context, all.first.url);
+    final url = await showModalBottomSheet<String>(context: context, builder: (c) => SafeArea(child: Column(mainAxisSize: MainAxisSize.min, children: [
+      Padding(padding: const EdgeInsets.all(12), child: Text('Buy "${rec.title}" on', style: const TextStyle(fontWeight: FontWeight.w700))),
+      for (final l in all) ListTile(leading: const Icon(Icons.open_in_new), title: Text(l.store.isEmpty ? l.title : l.store), onTap: () => Navigator.pop(c, l.url)),
+    ])));
+    if (url != null && context.mounted) await openLink(context, url);
   }
 
-  Future<void> _event() async {
+  @override
+  Widget build(BuildContext context, WidgetRef ref) => Container(
+        margin: const EdgeInsets.only(bottom: 10), padding: const EdgeInsets.all(12), decoration: cardDeco(context, r: 18),
+        child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          Text(rec.title, style: const TextStyle(fontWeight: FontWeight.w700)),
+          if (rec.reason.isNotEmpty) Padding(padding: const EdgeInsets.only(top: 2), child: Text(rec.reason, style: const TextStyle(color: C.grey, fontSize: 12.5))),
+          const SizedBox(height: 8),
+          Row(children: [
+            Expanded(child: OutlinedButton.icon(onPressed: () => _buy(context), icon: const Icon(Icons.shopping_cart_outlined, size: 16), label: const Text('Buy Now'))),
+            const SizedBox(width: 8),
+            Expanded(child: FilledButton(
+              onPressed: () => ref.read(lookBuilderProvider.notifier).chooseExtra(PickedExtra(rec.title, links.isEmpty ? '' : links.first.url)),
+              child: Text(chosen ? 'Chosen ✓' : 'Choose this'))),
+          ]),
+        ]),
+      );
+}
+
+/// Quick look planning above the chat: festival card, occasion chips, an event planner and an optional jewellery tone.
+/// Everything is sent to the chat as a message, so the stylist answers the same way as for typed questions.
+class LookPlanner extends ConsumerWidget {
+  final String tone;
+  final void Function(String) onTone;
+  final Future<void> Function([String? text, String occasion]) onAsk;
+  const LookPlanner({super.key, required this.tone, required this.onTone, required this.onAsk});
+  static const chips = [('Wedding', 'Wedding'), ('Festival/Puja', 'Festival'), ('Party', 'Party'), ('Office', 'Office'), ('Casual', 'Casual Outing')];
+
+  Future<void> _event(BuildContext context) async {
     final text = TextEditingController();
     var date = DateTime.now().add(const Duration(days: 1));
     final ok = await showDialog<bool>(context: context, builder: (c) => StatefulBuilder(builder: (c, set) => AlertDialog(
@@ -193,12 +346,12 @@ class _LookPlannerState extends ConsumerState<LookPlanner> {
     )));
     final what = text.text.trim();
     text.dispose();
-    if (ok == true && mounted) _open(parseOccasion(what) ?? 'Party', event: '$what on ${date.day}/${date.month}/${date.year}', date: date);
+    if (ok == true) await onAsk('Style me for $what on ${date.day}/${date.month}/${date.year}', parseOccasion(what) ?? 'Party');
   }
 
   @override
-  Widget build(BuildContext context) {
-    final now = DateTime.now();
+  Widget build(BuildContext context, WidgetRef ref) {
+    final now = DateTime.now(), today = DateTime(now.year, now.month, now.day);
     final p = ref.watch(profileProvider).value;
     final fest = nextFestival(ref.watch(appConfigProvider).value?['festivals'], now);
     return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
@@ -212,23 +365,23 @@ class _LookPlannerState extends ConsumerState<LookPlanner> {
       if (fest != null)
         Card(child: ListTile(
           key: const Key('festival-card'), leading: const Text('🪔', style: TextStyle(fontSize: 26)),
-          title: Text('${fest.$1} ${fest.$2.difference(DateTime(now.year, now.month, now.day)).inDays == 0 ? 'is today!' : 'in ${fest.$2.difference(DateTime(now.year, now.month, now.day)).inDays} days'}', style: const TextStyle(fontWeight: FontWeight.w700)),
+          title: Text('${fest.$1} ${fest.$2.difference(today).inDays == 0 ? 'is today!' : 'in ${fest.$2.difference(today).inDays} days'}', style: const TextStyle(fontWeight: FontWeight.w700)),
           subtitle: const Text('Plan your festive look'), trailing: const Icon(Icons.auto_awesome, color: C.primary),
-          onTap: () => _open('Festival', event: fest.$1, date: fest.$2),
+          onTap: () => onAsk('Style me for ${fest.$1} on ${fest.$2.day}/${fest.$2.month}/${fest.$2.year}', 'Festival'),
         )),
       const SizedBox(height: 6),
       const Text('Style me for…', style: TextStyle(fontWeight: FontWeight.w700)),
       const SizedBox(height: 6),
       Wrap(spacing: 8, runSpacing: 8, children: [
-        for (final (label, occ) in chips) ActionChip(label: Text(label), onPressed: () => _open(occ)),
-        ActionChip(avatar: const Icon(Icons.event, size: 16), label: const Text('Plan an event'), onPressed: _event),
+        for (final (label, occ) in chips) ActionChip(label: Text(label), onPressed: () => onAsk('Style me for $label', occ)),
+        ActionChip(avatar: const Icon(Icons.event, size: 16), label: const Text('Plan an event'), onPressed: () => _event(context)),
       ]),
       const SizedBox(height: 10),
       const Text('Jewellery Tone Match (optional)', style: TextStyle(color: C.grey, fontSize: 12)),
       const SizedBox(height: 4),
       Wrap(spacing: 8, runSpacing: 4, children: [
         for (final t in jewelleryTones.entries)
-          ChoiceChip(label: Text(t.value, style: const TextStyle(fontSize: 12)), selected: tone == t.key, onSelected: (v) => setState(() => tone = v ? t.key : '')),
+          ChoiceChip(label: Text(t.value, style: const TextStyle(fontSize: 12)), selected: tone == t.key, onSelected: (v) => onTone(v ? t.key : '')),
       ]),
     ]);
   }

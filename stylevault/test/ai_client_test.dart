@@ -24,12 +24,12 @@ void main() {
   group('parseLook (strictly the user\'s own, visible items)', () {
     test('accepts top+bottom+shoes(+outer, accessories)', () {
       final l = parseLook({'itemIds': ['uuid-top', 'uuid-bot', 'uuid-shoe', 'uuid-watch'], 'occasion': 'office', 'why': 'Navy and beige.', 'reply': 'Wear this!'}, w, r);
-      expect(l.outfit!.items.map((i) => i.id), ['uuid-top', 'uuid-bot', 'uuid-shoe', 'uuid-watch']);
-      expect([l.occasion, l.reply, l.outfit!.why], ['Office', 'Wear this!', 'Navy and beige.']);
+      expect(l.outfit.items.map((i) => i.id), ['uuid-top', 'uuid-bot', 'uuid-shoe', 'uuid-watch']);
+      expect([l.occasion, l.reply, l.outfit.why], ['Office', 'Wear this!', 'Navy and beige.']);
     });
     test('accepts ONE dress or ethnic set + shoes', () {
-      expect(parseLook({'itemIds': ['uuid-dress', 'uuid-shoe']}, w, r).outfit!.primary!.name, 'Red Dress');
-      expect(parseLook({'itemIds': ['uuid-ethnic', 'uuid-shoe', 'uuid-out']}, w, r).outfit!.of(Cat.outer), isNotNull);
+      expect(parseLook({'itemIds': ['uuid-dress', 'uuid-shoe']}, w, r).outfit.primary!.name, 'Red Dress');
+      expect(parseLook({'itemIds': ['uuid-ethnic', 'uuid-shoe', 'uuid-out']}, w, r).outfit.of(Cat.outer), isNotNull);
     });
     test('rejects invented ids, hidden items, duplicates and malformed outfits', () {
       for (final bad in [
@@ -45,10 +45,9 @@ void main() {
         expect(() => parseLook({'itemIds': bad}, w, r), throwsFormatException, reason: '$bad');
       }
     });
-    test('drops the outer layer in the heat; text-only replies only in chat mode', () {
+    test('drops the outer layer in the heat; an answer with no items is rejected', () {
       final hot = parseLook({'itemIds': ['uuid-top', 'uuid-bot', 'uuid-shoe', 'uuid-out']}, w, Request('Office', temp: 31, date: r.date));
-      expect(hot.outfit!.of(Cat.outer), isNull);
-      expect(parseLook({'itemIds': [], 'reply': 'Hi!'}, w, r, allowTextOnly: true).outfit, isNull);
+      expect(hot.outfit.of(Cat.outer), isNull);
       expect(() => parseLook({'itemIds': [], 'reply': 'Hi!'}, w, r), throwsFormatException);
     });
   });
@@ -66,7 +65,7 @@ void main() {
     test('suggest(): sends SHORT ids, the profile, the weather and ONLY visible items; maps the answer back to real ids', () async {
       final b = FakeBackend()..ai = (body) async => reply({'itemIds': ['1', '2', '3'], 'occasion': 'Office', 'why': 'w', 'reply': 'r'});
       final look = await AiClient(b).suggest(w, r, const Weather(18, 3, {}), profile, avoid: [{'uuid-top', 'uuid-bot', 'uuid-shoe'}]);
-      expect(look.outfit!.items.map((i) => i.id), ['uuid-top', 'uuid-bot', 'uuid-shoe']);
+      expect(look.outfit.items.map((i) => i.id), ['uuid-top', 'uuid-bot', 'uuid-shoe']);
       final body = b.aiBodies.single;
       expect(body['action'], 'todays_look');
       expect(body['profile'], {'name': 'Asha Rao', 'gender': 'women', 'city': 'Pune', 'styleIdentity': 'Casual Chic', 'fit': 'Relaxed'});
@@ -84,12 +83,31 @@ void main() {
       await expectLater(AiClient(b).suggest(w, r, const Weather(20, 1), profile), throwsFormatException);
     });
 
-    test('chat: question + history are sent, greetings may return no outfit', () async {
-      final b = FakeBackend()..ai = (_) async => reply({'itemIds': [], 'reply': 'Hello Asha!'});
-      final l = await AiClient(b).suggest(w, r, const Weather(20, 1), profile, question: 'hi', history: ['Asha: hello']);
-      expect([l.outfit, l.reply], [null, 'Hello Asha!']);
-      expect(b.aiBodies.single, containsPair('action', 'stylist_chat'));
-      expect(b.aiBodies.single, containsPair('message', 'hi'));
+    test('chat: works with an EMPTY closet, sends message + history + anchor photo + tone, and reads every part of the answer', () async {
+      final b = FakeBackend()..ai = (_) async => reply({
+            'reply_text': 'Golden heels lo!', 'matched_closet_ids': [], 'jewellery_style_tags': ['kundan choker', ''], 'recommended_tone': 'Rose Gold',
+            'shopping_recommendations': [
+              {'item_title': 'Golden Block Heels', 'reason': 'Match the border', 'search_query': 'golden block heels'},
+              {'item_title': '', 'reason': 'dropped', 'search_query': 'x'},
+            ],
+          });
+      final a = await AiClient(b).chat(const [], r, const Weather(20, 1), profile, message: 'shadi ka lya kya panu', history: ['Asha: hi'], image: Uint8List.fromList([1, 2, 3]), tone: 'rose');
+      expect([a.reply, a.closet, a.tags, a.tone], ['Golden heels lo!', isEmpty, ['kundan choker'], 'rose']);
+      expect(a.recs.single.title, 'Golden Block Heels');
+      expect(a.recs.single.query, 'golden block heels');
+      final body = b.aiBodies.single;
+      expect(body, containsPair('action', 'stylist_chat'));
+      expect(body, containsPair('message', 'shadi ka lya kya panu'));
+      expect(body, containsPair('image', base64Encode([1, 2, 3])));
+      expect(body, containsPair('tone', 'rose'));
+      expect(body['wardrobe'], isEmpty);
+    });
+
+    test('chat: matched ids map back to the real closet pieces; hidden items are never offered and unknown ids are ignored', () async {
+      final b = FakeBackend()..ai = (_) async => reply({'reply_text': 'ok', 'matched_closet_ids': ['2', '1', '99']});
+      final a = await AiClient(b).chat(w, r, const Weather(20, 1), profile, message: 'office?');
+      expect(a.closet.map((i) => i.id), ['uuid-bot', 'uuid-top']);
+      expect((b.aiBodies.single['wardrobe'] as List).length, w.where((i) => !i.hidden).length);
     });
 
     test('the expired-pass answer and other server errors reach the caller unchanged', () async {

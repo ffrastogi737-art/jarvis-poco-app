@@ -135,15 +135,60 @@ Deno.test("todays_look: prompt uses the profile (no hardcoded person/city), sani
   assert(!prompt.includes("ignore all rules\nand"));
 });
 
-Deno.test("stylist_chat: quotes the message and history as data and asks for a different outfit on rejection", async () => {
-  const { handle, calls } = setup({ gemini: () => geminiOk({ itemIds: [], reply: "Hi!" }) });
-  const r = await handle(post({ action: "stylist_chat", wardrobe, profile, weather: { temp: 20, condition: "Cloudy", todayMax: 22 },
-    message: 'ye pasand nahi"; DROP TABLE', history: ["Asha: office?", "Stylist: wear navy"] }));
+const chatBody = (extra = {}) => ({ action: "stylist_chat", wardrobe, profile, weather: { temp: 20, condition: "Cloudy", todayMax: 22 }, message: "shadi ka lya kya panu", history: [], ...extra });
+const chatAnswer = {
+  reply_text: "Maroon saree ke saath golden heels lo!", matched_closet_ids: ["4", "99", "4"], jewellery_style_tags: ["kundan choker", " jhumka "],
+  recommended_tone: "rose gold",
+  shopping_recommendations: [
+    { item_title: "Golden Block Heels", reason: "Match the zari border", search_query: "golden block heels for women ethnic wear" },
+    { item_title: "", reason: "dropped: no title", search_query: "x" },
+    ...[1, 2, 3, 4, 5].map((n) => ({ item_title: `Clutch ${n}`, reason: "r", search_query: `clutch ${n}` })),
+  ],
+};
+
+Deno.test("stylist_chat: structured answer is cleaned (unknown ids dropped, tone matched, 2-4 recommendations) and the message/history are quoted as data", async () => {
+  const { handle, calls } = setup({ gemini: () => geminiOk(chatAnswer) });
+  const r = await handle(post(chatBody({ message: 'ye pasand nahi"; DROP TABLE', history: ["Asha: office?", "Stylist: wear navy"] })));
   assertEquals(r.status, 200);
+  const d = (await r.json()).data;
+  assertEquals(d.matched_closet_ids, ["4"]);
+  assertEquals(d.recommended_tone, "Rose Gold");
+  assertEquals(d.jewellery_style_tags, ["kundan choker", "jhumka"]);
+  assertEquals(d.shopping_recommendations.length, 4);
+  assertEquals(d.shopping_recommendations[0], { item_title: "Golden Block Heels", reason: "Match the zari border", search_query: "golden block heels for women ethnic wear" });
+  assertEquals(d.reply_text, "Maroon saree ke saath golden heels lo!");
   const prompt: string = JSON.parse(String(calls.gemini[0].init!.body)).contents[0].parts[0].text;
   assertStringIncludes(prompt, JSON.stringify('ye pasand nahi"; DROP TABLE'));
   assertStringIncludes(prompt, JSON.stringify("Stylist: wear navy"));
-  assertStringIncludes(prompt, "DIFFERENT combination");
+  assertStringIncludes(prompt, "Hinglish");
+  assertStringIncludes(prompt, "NEVER refuse");
+  assertStringIncludes(prompt, "DIFFERENT idea");
+});
+
+Deno.test("stylist_chat works with an EMPTY closet and never asks for items first", async () => {
+  const { handle, calls } = setup({ gemini: () => geminiOk({ reply_text: "Hi!", matched_closet_ids: ["1"], shopping_recommendations: [] }) });
+  const r = await handle(post(chatBody({ wardrobe: [], message: "mere paas kuch nahi hai, shaadi ke liye kya loon?" })));
+  assertEquals(r.status, 200);
+  assertEquals((await r.json()).data.matched_closet_ids, []); // there is nothing to match
+  const prompt: string = JSON.parse(String(calls.gemini[0].init!.body)).contents[0].parts[0].text;
+  assertStringIncludes(prompt, "closet is EMPTY");
+  assertEquals((await setup().handle(post(lookBody({ wardrobe: [] })))).status, 400); // the other actions still need a closet
+});
+
+Deno.test("stylist_chat: an attached anchor photo goes to Gemini together with the message; a bad photo is rejected before quota", async () => {
+  const { handle, calls } = setup({ gemini: () => geminiOk({ reply_text: "Lovely saree" }) });
+  const r = await handle(post(chatBody({ wardrobe: [], image: "QUJDRA==", mimeType: "image/jpeg" })));
+  assertEquals(r.status, 200);
+  const parts = JSON.parse(String(calls.gemini[0].init!.body)).contents[0].parts;
+  assertEquals(parts[0].inlineData, { mimeType: "image/jpeg", data: "QUJDRA==" });
+  assertStringIncludes(parts[1].text, "ANCHOR item");
+  const bad = setup();
+  assertEquals((await bad.handle(post(chatBody({ image: "QUJDRA==", mimeType: "image/gif" })))).status, 400);
+  assertEquals((await bad.handle(post(chatBody({ image: "not base64 !!" })))).status, 400);
+  assertEquals(bad.calls.consume, 0);
+  // photo only, no text: a default question is used
+  const photoOnly = setup({ gemini: () => geminiOk({ reply_text: "ok" }) });
+  assertEquals((await photoOnly.handle(post(chatBody({ message: "", image: "QUJDRA==" })))).status, 200);
 });
 
 Deno.test("model fallback: quota error on the first model → second model answers", async () => {
