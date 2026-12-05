@@ -29,12 +29,12 @@ Slot slotForName(String s) => Slot.values.where((x) => x.name == s).firstOrNull 
 
 /// One chosen piece: the customer's photo, a closet item, a showroom piece or a shopping idea.
 class Pick {
-  final String title, url;
+  final String title, url, image;   // image: reference photo URL of a shopping idea ('' = drawn art)
   final Uint8List? photo;
   final Item? item;
   final ShopPiece? piece;
   final ShopRec? rec;
-  const Pick({this.title = '', this.url = '', this.photo, this.item, this.piece, this.rec});
+  const Pick({this.title = '', this.url = '', this.image = '', this.photo, this.item, this.piece, this.rec});
 }
 
 class LookState {
@@ -68,7 +68,7 @@ class LookBuilder extends Notifier<LookState> {
 
   void chooseCloset(Item i) => _put(slotForCat(i.cat), Pick(title: i.name, item: i));
   void chooseJewellery(ShopPiece p) => _put(Slot.jewellery, Pick(title: p.title, piece: p));
-  void chooseRec(ShopRec r, String url) => _put(slotForName(r.category), Pick(title: r.title, rec: r, url: url));
+  void chooseRec(ShopRec r, String url, {String image = ''}) => _put(slotForName(r.category), Pick(title: r.title, rec: r, url: url, image: image));
   void clear(Slot s) => state = LookState({...state.picks}..remove(s));
   void reset() => state = const LookState();
 }
@@ -86,6 +86,7 @@ class LookBuilderBar extends ConsumerWidget {
       if (p.item != null) return ItemTile(p.item!, size: 56);
       if (p.piece != null) return ShopImage(api.imageUrl(p.piece!.imagePath), size: 56);
       final r = p.rec!;
+      if (p.image.isNotEmpty) return ShopImage(p.image, size: 56);
       return Padding(padding: const EdgeInsets.all(6), child: RecArt(category: r.category, text: r.title, color: r.color));
     }
 

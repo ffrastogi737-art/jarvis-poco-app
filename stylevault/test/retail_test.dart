@@ -80,4 +80,18 @@ void main() {
     const all = [ShopPiece(id: 'a', title: 'Plain Chain', tone: 'rose'), ShopPiece(id: 'b', title: 'Antique Jhumka Earrings', tone: 'antique', category: 'earrings')];
     expect(showroomMatches(all, tone: 'rose', tags: ['jhumka']).first.id, 'b');
   });
+
+  test('reference photos: longest keyword in the idea wins; a photo for another slot is skipped', () {
+    const refs = [
+      StyleRef(id: 'a', keyword: 'heels', category: 'footwear', imagePath: 'ref/a.jpg'),
+      StyleRef(id: 'b', keyword: 'Block Heels', category: 'footwear', imagePath: 'ref/b.jpg'),
+      StyleRef(id: 'c', keyword: 'potli', category: 'bag', imagePath: 'ref/c.jpg'),
+      StyleRef(id: 'd', keyword: 'gold', imagePath: 'ref/d.jpg'),
+    ];
+    expect(refFor(refs, 'footwear', 'Golden block heels')?.id, 'b');
+    expect(refFor(refs, 'footwear', 'Gold potli')?.id, 'd'); // potli photo is a bag; "gold" works for any slot
+    expect(refFor(refs, 'bag', 'Gold potli bag')?.id, 'c');
+    expect(refFor(refs, 'top', 'Linen shirt'), isNull);
+    expect(refFor(const [], 'top', 'Shirt'), isNull);
+  });
 }

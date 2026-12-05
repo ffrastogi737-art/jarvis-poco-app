@@ -13,13 +13,13 @@ class OwnerPanel extends StatelessWidget {
   const OwnerPanel({super.key});
   @override
   Widget build(BuildContext context) => DefaultTabController(
-        length: 3,
+        length: 4,
         child: Scaffold(
           appBar: AppBar(
             title: Text('Shop Owner', style: heading(22)),
-            bottom: const TabBar(tabs: [Tab(text: 'Unlock codes'), Tab(text: 'Catalogue'), Tab(text: 'Leads')]),
+            bottom: const TabBar(tabs: [Tab(text: 'Unlock codes'), Tab(text: 'Catalogue'), Tab(text: 'Photos'), Tab(text: 'Leads')]),
           ),
-          body: const TabBarView(children: [_Codes(), _Catalogue(), _Leads()]),
+          body: const TabBarView(children: [_Codes(), _Catalogue(), _Photos(), _Leads()]),
         ),
       );
 }
@@ -224,6 +224,96 @@ class _JewelleryEditorState extends ConsumerState<JewelleryEditor> {
       ]),
     );
   }
+}
+
+// ───────────────────────── 2b. reference photos for the stylist's shopping ideas ─────────────────────────
+const _refCats = ['top', 'bottom', 'footwear', 'jewellery', 'bag', 'other'];
+
+class _Photos extends ConsumerWidget {
+  const _Photos();
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final api = ref.read(retailProvider);
+    return Scaffold(
+      floatingActionButton: FloatingActionButton.extended(
+        onPressed: () => Navigator.push(context, MaterialPageRoute<void>(builder: (_) => const _RefEditor())), icon: const Icon(Icons.add_photo_alternate_outlined), label: const Text('Add photo')),
+      body: ref.watch(styleRefsProvider).when(
+        loading: () => const Center(child: CircularProgressIndicator()),
+        error: (e, _) => Center(child: Text('$e')),
+        data: (refs) => refs.isEmpty
+            ? const Padding(padding: EdgeInsets.all(24), child: Center(child: Text('No photos yet. Add a good photo and a keyword, e.g. "block heels": the stylist shows it next to every suggestion with that word in its name.', textAlign: TextAlign.center, style: TextStyle(color: C.grey))))
+            : ListView(padding: const EdgeInsets.fromLTRB(16, 16, 16, 90), children: [
+                for (final r in refs)
+                  ListTile(
+                    contentPadding: const EdgeInsets.symmetric(vertical: 4),
+                    leading: ClipRRect(borderRadius: BorderRadius.circular(10), child: ShopImage(api.imageUrl(r.imagePath), size: 56)),
+                    title: Text(r.keyword, style: const TextStyle(fontWeight: FontWeight.w600)),
+                    subtitle: Text(r.category),
+                    trailing: IconButton(icon: const Icon(Icons.delete_outline), tooltip: 'Delete photo', onPressed: () async {
+                      await api.deleteStyleRef(r);
+                      ref.invalidate(styleRefsProvider);
+                    }),
+                  ),
+              ]),
+      ),
+    );
+  }
+}
+
+class _RefEditor extends ConsumerStatefulWidget {
+  const _RefEditor();
+  @override
+  ConsumerState<_RefEditor> createState() => _RefEditorState();
+}
+
+class _RefEditorState extends ConsumerState<_RefEditor> {
+  final keyword = TextEditingController();
+  String category = 'other';
+  Uint8List? photo;
+  bool busy = false;
+
+  @override
+  void dispose() { keyword.dispose(); super.dispose(); }
+
+  Future<void> _pick() async {
+    final x = await ImagePicker().pickImage(source: ImageSource.gallery, maxWidth: 900, maxHeight: 900, imageQuality: 80);
+    if (x != null) { final b = await x.readAsBytes(); setState(() => photo = b); }
+  }
+
+  Future<void> _save() async {
+    if (keyword.text.trim().isEmpty || photo == null) { ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Pick a photo and type a keyword'))); return; }
+    setState(() => busy = true);
+    try {
+      await ref.read(retailProvider).addStyleRef(keyword.text, category, photo!);
+      ref.invalidate(styleRefsProvider);
+      if (mounted) Navigator.pop(context);
+    } catch (e) {
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Could not save: $e')));
+    } finally {
+      if (mounted) setState(() => busy = false);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) => Scaffold(
+        appBar: AppBar(title: Text('Reference photo', style: heading(22))),
+        body: ListView(padding: const EdgeInsets.all(16), children: [
+          GestureDetector(
+            onTap: _pick,
+            child: ClipRRect(borderRadius: BorderRadius.circular(20), child: Container(
+              height: 220, color: context.soft, alignment: Alignment.center,
+              child: photo != null ? Image.memory(photo!, fit: BoxFit.cover, width: double.infinity, height: 220) : const Column(mainAxisSize: MainAxisSize.min, children: [Icon(Icons.add_photo_alternate_outlined, size: 40, color: C.grey), Text('Tap to pick a photo', style: TextStyle(color: C.grey))]),
+            )),
+          ),
+          const SizedBox(height: 14),
+          TextField(controller: keyword, textCapitalization: TextCapitalization.none, decoration: const InputDecoration(labelText: 'Keyword in the item name (e.g. block heels, chinos, potli bag)')),
+          const SizedBox(height: 12),
+          DropdownButtonFormField<String>(initialValue: category, decoration: const InputDecoration(labelText: 'Goes with'),
+              items: [for (final c in _refCats) DropdownMenuItem(value: c, child: Text(c[0].toUpperCase() + c.substring(1)))], onChanged: (v) => setState(() => category = v!)),
+          const SizedBox(height: 20),
+          FilledButton(onPressed: busy ? null : _save, child: Text(busy ? 'Saving…' : 'Save photo')),
+        ]),
+      );
 }
 
 // ───────────────────────── 3. leads / 24h holds ─────────────────────────

@@ -55,6 +55,27 @@ class Lead {
   const Lead({required this.id, required this.status, required this.itemTitle, required this.name, required this.phone, required this.createdAt, required this.expiresAt});
 }
 
+/// An owner-uploaded reference photo shown next to a shopping idea whose name contains [keyword].
+class StyleRef {
+  final String id, keyword, category, imagePath;
+  const StyleRef({required this.id, required this.keyword, this.category = 'other', required this.imagePath});
+  factory StyleRef.fromRow(Map<String, dynamic> r) =>
+      StyleRef(id: '${r['id']}', keyword: '${r['keyword']}', category: '${r['category'] ?? 'other'}', imagePath: '${r['image_path']}');
+}
+
+/// The photo for a shopping idea: the longest keyword found in its text wins; a photo made for another slot is skipped.
+StyleRef? refFor(List<StyleRef> refs, String category, String text) {
+  final t = text.toLowerCase();
+  StyleRef? best;
+  for (final r in refs) {
+    final k = r.keyword.trim().toLowerCase();
+    if (k.isEmpty || !t.contains(k)) continue;
+    if (r.category != 'other' && category != 'other' && r.category != category) continue;
+    if (best == null || k.length > best.keyword.trim().length) best = r;
+  }
+  return best;
+}
+
 /// Everything the shop side of the app needs from Supabase. Faked in tests.
 abstract class RetailApi {
   Future<Map<String, dynamic>> config();
@@ -70,6 +91,9 @@ abstract class RetailApi {
   Future<void> saveJewellery(ShopPiece p, Uint8List? photo);
   Future<List<Lead>> leads();
   Future<void> setLeadStatus(String id, String status);
+  Future<List<StyleRef>> styleRefs();
+  Future<void> addStyleRef(String keyword, String category, Uint8List photo);
+  Future<void> deleteStyleRef(StyleRef r);
 }
 
 class SupabaseRetail implements RetailApi {
@@ -126,6 +150,20 @@ class SupabaseRetail implements RetailApi {
 
   @override
   Future<void> setLeadStatus(String id, String status) async { await _c.from('shop_reservations').update({'status': status}).eq('id', id); }
+
+  @override
+  Future<List<StyleRef>> styleRefs() async => [for (final r in await _c.from('style_refs').select().order('created_at', ascending: false)) StyleRef.fromRow(r)];
+  @override
+  Future<void> addStyleRef(String keyword, String category, Uint8List photo) async {
+    final path = 'ref/${const Uuid().v4()}.jpg';
+    await _c.storage.from('shop').uploadBinary(path, photo, fileOptions: const FileOptions(contentType: 'image/jpeg'));
+    await _c.from('style_refs').insert({'keyword': keyword.trim(), 'category': category, 'image_path': path});
+  }
+  @override
+  Future<void> deleteStyleRef(StyleRef r) async {
+    await _c.from('style_refs').delete().eq('id', r.id);
+    await _c.storage.from('shop').remove([r.imagePath]).catchError((_) => <FileObject>[]);
+  }
 }
 
 final retailProvider = Provider<RetailApi>((_) => SupabaseRetail());
@@ -144,6 +182,10 @@ final appConfigProvider = FutureProvider<Map<String, dynamic>>((ref) async {
 });
 
 final shopJewelleryProvider = FutureProvider.autoDispose<List<ShopPiece>>((ref) => ref.read(retailProvider).jewellery());
+/// Reference photos; a failure just means the stylist falls back to drawn art.
+final styleRefsProvider = FutureProvider.autoDispose<List<StyleRef>>((ref) async {
+  try { return await ref.read(retailProvider).styleRefs(); } catch (_) { return const []; }
+});
 final affiliateLinksProvider = FutureProvider.autoDispose<List<AffLink>>((ref) => ref.read(retailProvider).affiliateLinks());
 
 // ───────────────────────── small pure helpers (unit-tested) ─────────────────────────

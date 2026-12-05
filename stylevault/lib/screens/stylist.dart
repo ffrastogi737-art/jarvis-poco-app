@@ -323,26 +323,36 @@ class _RecCard extends ConsumerWidget {
   }
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) => Container(
+  Widget build(BuildContext context, WidgetRef ref) {
+    final photo = refFor(ref.watch(styleRefsProvider).value ?? const [], rec.category, '${rec.title} ${rec.query}');
+    final photoUrl = photo == null ? '' : ref.read(retailProvider).imageUrl(photo.imagePath);
+    Widget art({bool label = true}) => Container(color: context.soft, padding: const EdgeInsets.all(12), child: Stack(children: [
+          Positioned.fill(child: RecArt(category: rec.category, text: rec.title, color: rec.color)),
+          if (label) const Positioned(left: 0, bottom: 0, child: Text('Similar style', style: TextStyle(color: C.grey, fontSize: 10))),
+        ]));
+    return Container(
         width: 176, decoration: cardDeco(context, r: 18), clipBehavior: Clip.antiAlias,
         child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-          Container(
-            height: 128, width: double.infinity, color: context.soft, padding: const EdgeInsets.all(12),
-            child: Stack(children: [
-              Positioned.fill(child: RecArt(category: rec.category, text: rec.title, color: rec.color)),
-              const Positioned(left: 0, bottom: 0, child: Text('Similar style', style: TextStyle(color: C.grey, fontSize: 10))),
-            ]),
+          SizedBox(
+            height: 128, width: double.infinity,
+            child: photoUrl.isNotEmpty
+                ? Stack(fit: StackFit.expand, children: [
+                    Image.network(photoUrl, fit: BoxFit.cover, cacheWidth: 400, errorBuilder: (_, _, _) => art(label: false)),
+                    const Positioned(left: 8, bottom: 6, child: Text('Similar style', style: TextStyle(color: Colors.white, fontSize: 10, shadows: [Shadow(blurRadius: 4)]))),
+                  ])
+                : art(),
           ),
           Padding(padding: const EdgeInsets.fromLTRB(12, 10, 12, 0), child: Text(rec.title, maxLines: 2, overflow: TextOverflow.ellipsis, style: const TextStyle(fontWeight: FontWeight.w700))),
           if (rec.reason.isNotEmpty) Padding(padding: const EdgeInsets.fromLTRB(12, 2, 12, 0), child: Text(rec.reason, maxLines: 2, overflow: TextOverflow.ellipsis, style: const TextStyle(color: C.grey, fontSize: 12))),
           const Spacer(),
           Center(child: TextButton.icon(onPressed: links.isEmpty ? null : () => _buy(context), icon: const Icon(Icons.shopping_cart_outlined, size: 16), label: const Text('Buy Now'))),
           Padding(padding: const EdgeInsets.fromLTRB(10, 0, 10, 10), child: SizedBox(width: double.infinity, child: FilledButton(
-            onPressed: () => ref.read(lookBuilderProvider.notifier).chooseRec(rec, links.isEmpty ? '' : links.first.url),
+            onPressed: () => ref.read(lookBuilderProvider.notifier).chooseRec(rec, links.isEmpty ? '' : links.first.url, image: photoUrl),
             style: FilledButton.styleFrom(minimumSize: const Size.fromHeight(36), padding: EdgeInsets.zero),
             child: Text(chosen ? 'Chosen ✓' : 'Choose this')))),
         ]),
       );
+  }
 }
 
 /// Quick look planning above the chat: festival card, occasion chips, an event planner and an optional jewellery tone.

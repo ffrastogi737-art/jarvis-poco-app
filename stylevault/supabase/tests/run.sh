@@ -18,3 +18,4 @@ run() {  # run <db> <migrations...> -- <test>
 }
 run sv_test1_$$ 001_init.sql -- 01_rls_and_quota_test.sql
 run sv_test2_$$ 001_init.sql 002_retail.sql -- 02_retail_test.sql
+run sv_test3_$$ 001_init.sql 002_retail.sql 003_style_refs.sql -- 03_style_refs_test.sql

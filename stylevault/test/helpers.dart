@@ -157,7 +157,7 @@ class FakeRetail implements RetailApi {
     return onRedeem?.call(code, referral) ?? {'ok': false, 'error': 'INVALID_CODE'};
   }
   @override
-  String imageUrl(String path) => '';
+  String imageUrl(String path) => path.isEmpty ? '' : 'https://img.test/$path';
   @override
   Future<String> createCode() async => '${482910 + codesMade++}';
   @override
@@ -168,4 +168,11 @@ class FakeRetail implements RetailApi {
   Future<List<Lead>> leads() async => [Lead(id: 'r1', status: 'held', itemTitle: 'Kundan Set', name: 'Asha', phone: '919876543210', createdAt: DateTime.now(), expiresAt: DateTime.now().add(const Duration(hours: 20)))];
   @override
   Future<void> setLeadStatus(String id, String status) async {}
+  final refs = <StyleRef>[];
+  @override
+  Future<List<StyleRef>> styleRefs() async => refs;
+  @override
+  Future<void> addStyleRef(String keyword, String category, Uint8List photo) async => refs.add(StyleRef(id: 'r${refs.length}', keyword: keyword, category: category, imagePath: 'ref/x.jpg'));
+  @override
+  Future<void> deleteStyleRef(StyleRef r) async => refs.removeWhere((x) => x.id == r.id);
 }

@@ -397,6 +397,14 @@ void main() {
     final saved = rig.retail.saved.single;
     expect([saved.title, saved.brand, saved.exchangeBadge, saved.isActive], ['Kundan Bridal Set', 'Shri Radha Krishna Jewellers', true, true]);
 
+    rig.retail.refs.add(const StyleRef(id: 'r0', keyword: 'block heels', category: 'footwear', imagePath: 'ref/a.jpg'));
+    await tapText(t, 'Photos');
+    expect(find.text('block heels'), findsOneWidget);
+    await t.tap(find.byTooltip('Delete photo'));
+    await settle(t);
+    expect(rig.retail.refs, isEmpty);
+    expect(find.text('block heels'), findsNothing);
+
     await tapText(t, 'Leads');
     expect(find.text('Asha · Kundan Set'), findsOneWidget);
     expect(find.textContaining('+919876543210'), findsOneWidget);
@@ -505,6 +513,7 @@ void main() {
           {'item_title': 'Beige Chinos', 'category': 'bottom', 'color': 'beige', 'reason': 'Classic contrast', 'search_query': 'beige chinos men'},
           {'item_title': 'Brown Loafers', 'category': 'footwear', 'color': 'brown', 'reason': 'Dressy but easy', 'search_query': 'brown loafers men'},
         ]}};
+    rig.retail.refs.add(const StyleRef(id: 'r1', keyword: 'chinos', category: 'bottom', imagePath: 'ref/c.jpg')); // photo can't load in tests -> drawn art fallback
     await tapText(t, 'AI Stylist');
     await t.enterText(find.byType(TextField), 'date ke liye kya pehnu');
     await t.tap(find.byIcon(Icons.arrow_forward));
