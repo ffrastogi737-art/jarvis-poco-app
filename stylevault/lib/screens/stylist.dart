@@ -287,13 +287,12 @@ class _RecCard extends ConsumerWidget {
   final bool chosen;
   const _RecCard(this.rec, this.links, {required this.chosen});
 
+  // One Buy Now per store in app_config.affiliate_tags (any key with a {q} template), so new stores need no app update.
   Future<void> _buy(BuildContext context) async {
-    // No store templates configured yet: a plain Amazon search still gets the customer to the product.
-    final all = links.isNotEmpty ? links : [AffLink(store: 'Amazon', title: rec.title, url: 'https://www.amazon.in/s?k=${Uri.encodeQueryComponent(rec.query)}')];
-    if (all.length == 1) return openLink(context, all.first.url);
+    if (links.length == 1) return openLink(context, links.first.url);
     final url = await showModalBottomSheet<String>(context: context, builder: (c) => SafeArea(child: Column(mainAxisSize: MainAxisSize.min, children: [
       Padding(padding: const EdgeInsets.all(12), child: Text('Buy "${rec.title}" on', style: const TextStyle(fontWeight: FontWeight.w700))),
-      for (final l in all) ListTile(leading: const Icon(Icons.open_in_new), title: Text(l.store.isEmpty ? l.title : l.store), onTap: () => Navigator.pop(c, l.url)),
+      for (final l in links) ListTile(leading: const Icon(Icons.open_in_new), title: Text(l.store.isEmpty ? l.title : l.store), onTap: () => Navigator.pop(c, l.url)),
     ])));
     if (url != null && context.mounted) await openLink(context, url);
   }
@@ -306,7 +305,7 @@ class _RecCard extends ConsumerWidget {
           if (rec.reason.isNotEmpty) Padding(padding: const EdgeInsets.only(top: 2), child: Text(rec.reason, style: const TextStyle(color: C.grey, fontSize: 12.5))),
           const SizedBox(height: 8),
           Row(children: [
-            Expanded(child: OutlinedButton.icon(onPressed: () => _buy(context), icon: const Icon(Icons.shopping_cart_outlined, size: 16), label: const Text('Buy Now'))),
+            Expanded(child: OutlinedButton.icon(onPressed: links.isEmpty ? null : () => _buy(context), icon: const Icon(Icons.shopping_cart_outlined, size: 16), label: const Text('Buy Now'))),
             const SizedBox(width: 8),
             Expanded(child: FilledButton(
               onPressed: () => ref.read(lookBuilderProvider.notifier).chooseExtra(PickedExtra(rec.title, links.isEmpty ? '' : links.first.url)),

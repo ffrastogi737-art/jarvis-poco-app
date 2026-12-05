@@ -70,6 +70,10 @@ void main() {
     const curated = [AffLink(keyword: 'heels', store: 'Amazon', title: 'Gold Heels', url: 'https://amzn.to/x')];
     expect(linksForRec('Golden Block Heels', 'golden block heels', curated, tpl).single.url, 'https://amzn.to/x');
     expect(linksForRec('Potli Bag', 'potli bag', curated, const {}), isEmpty);
+    // stores added later in app_config show up with no app change; invalid templates are skipped
+    final later = linksForRec('Golden Heels', 'golden heels', const [], {...tpl, 'ajio': 'https://www.ajio.com/search/?text={q}', 'flipkart': 'https://www.flipkart.com/search?q={q}', 'bad2': 'https://x.com/nope', 'num': 5});
+    expect(later.map((l) => l.store), ['Meesho', 'Amazon', 'Myntra', 'Ajio', 'Flipkart']);
+    expect(later.last.url, 'https://www.flipkart.com/search?q=golden+heels');
   });
 
   test('showroom: the stylist\'s jewellery tags lift matching pieces to the top', () {
