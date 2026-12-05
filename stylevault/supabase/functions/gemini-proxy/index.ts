@@ -20,12 +20,16 @@ export const PREFERRED_MODELS = [
   "gemini-3.5-flash-lite", "gemini-3.7-flash", "gemini-3.8-flash",
 ];
 const MAX_MODELS_TRIED = 6;
+const PER_MODEL_MS = 20_000; // one slow model must not eat the app's whole 60 s wait
+const DEADLINE_MS = 45_000; // stop trying further models after this
 export const RENEW_MESSAGE =
   "Your AI Stylist is paused. Visit Shri Radha Krishna Jewellers (6 Netaji Street, Tilak Road) for ₹100+ shopping to get your 6-digit unlock code!";
 const TONES: Record<string, string> = {
   yellow: "22K yellow 1-gram gold", rose: "rose gold", antique: "antique / oxidised gold",
 };
 /** The exact tone names the chat answer may use (the app maps them back to its tone chips). */
+/** The Look Builder slots a suggestion can fill. */
+export const SLOTS = ["top", "bottom", "footwear", "jewellery", "bag", "other"];
 export const TONE_LABELS = ["22K Yellow 1-Gram Gold", "Rose Gold", "Antique"];
 const OCCASIONS = ["Office", "Wedding", "Party", "Birthday", "Date", "College", "Festival", "Travel", "Casual Outing"];
 const STYLES = ["Casual", "Smart Casual", "Formal", "Ethnic", "Streetwear"];
@@ -164,6 +168,7 @@ How to answer:
 - NEVER refuse or ask them to add items first. If shoes, a bag, a dupatta, jewellery or a whole outfit is missing, say exactly what to buy: a specific style and colour (e.g. "Golden Block Heels", "Embroidered Punjabi Jutti", "Maroon Velvet Clutch") and why it works.
 - If they reject or want a change ("dusra", "something else", "more formal", "under ₹500"), give a DIFFERENT idea that follows their feedback.
 - matched_closet_ids: ids from the closet list above that belong in the look, or [] if none fit / the closet is empty. Never invent ids.
+- Cover EVERY missing piece in this ONE answer (the user pays per answer): around a top suggest a bottom, footwear and, for ethnic wear, jewellery; around footwear or a bottom suggest the matching top; and so on.
 - Keep reply_text to 2-5 short sentences.
 
 Reply with JSON only:
@@ -171,8 +176,11 @@ Reply with JSON only:
  "matched_closet_ids": [ids],
  "jewellery_style_tags": [2-4 short keywords, e.g. "kundan choker", "jhumka"],
  "recommended_tone": one of ${JSON.stringify(TONE_LABELS)} (or "" if jewellery does not matter),
- "shopping_recommendations": [2-4 objects {"item_title": "Golden Block Heels", "reason": "one short line why", "search_query": "golden block heels for women ethnic wear"}] — only things they can really buy online, tailored to the request and to what is missing}`;
+ "anchor_slot": ${JSON.stringify(SLOTS)} — which kind of piece the attached photo shows, or "" if no photo,
+ "shopping_recommendations": [2-4 objects {"item_title": "Golden Block Heels", "category": ${JSON.stringify(SLOTS)}, "color": "one plain colour word such as gold, beige, maroon", "reason": "one short line why", "search_query": "golden block heels for women ethnic wear"}] — only things they can really buy online, tailored to the request and to what is missing}`;
 }
+
+const slotOf = (v: unknown) => SLOTS.find((x) => x === String(v ?? "").trim().toLowerCase()) ?? "";
 
 /** Whatever Gemini returned, cut down to the shape the app expects. */
 export function normalizeChat(d: Json, validIds: string[]) {
@@ -182,12 +190,14 @@ export function normalizeChat(d: Json, validIds: string[]) {
   const tone = TONE_LABELS.find((t) => t.toLowerCase() === String(o.recommended_tone ?? "").trim().toLowerCase()) ?? "";
   const recs = arr(o.shopping_recommendations).map((r: Json) => ({
     item_title: clean(r?.item_title, 80), reason: clean(r?.reason, 160), search_query: clean(r?.search_query, 100),
+    category: slotOf(r?.category) || "other", color: clean(r?.color, 20).toLowerCase(),
   })).filter((r) => r.item_title && r.search_query).slice(0, 4);
   return {
     reply_text: String(o.reply_text ?? "").replace(/[\u0000-\u0008\u000b-\u001f\u007f]/g, " ").trim().slice(0, 1500),
     matched_closet_ids: ids,
     jewellery_style_tags: arr(o.jewellery_style_tags).map((t) => clean(t, 30)).filter(Boolean).slice(0, 5),
     recommended_tone: tone,
+    anchor_slot: slotOf(o.anchor_slot),
     shopping_recommendations: recs,
   };
 }
@@ -280,7 +290,7 @@ async function candidateModels(deps: Deps): Promise<string[]> {
   if (!modelCache || Date.now() - modelCache.at > 3_600_000) {
     let list: string[] = [];
     try {
-      const r = await deps.fetch(`${GEMINI_BASE}?pageSize=200`, { headers: { "x-goog-api-key": deps.geminiKey! } });
+      const r = await deps.fetch(`${GEMINI_BASE}?pageSize=200`, { headers: { "x-goog-api-key": deps.geminiKey! }, signal: AbortSignal.timeout(5_000) });
       if (r.ok) {
         const j = await r.json();
         list = (j.models ?? [])
@@ -295,17 +305,25 @@ async function candidateModels(deps: Deps): Promise<string[]> {
 
 export async function askGemini(deps: Deps, parts: Json[]): Promise<{ data: Json; model: string }> {
   const tried: string[] = [];
+  const started = Date.now();
   let last = "Gemini unavailable";
   for (const model of (await candidateModels(deps)).slice(0, MAX_MODELS_TRIED)) {
-    const r = await deps.fetch(`${GEMINI_BASE}/${model}:generateContent`, {
-      method: "POST",
-      headers: { "x-goog-api-key": deps.geminiKey!, "content-type": "application/json" },
-      body: JSON.stringify({
-        contents: [{ role: "user", parts }],
-        generationConfig: { responseMimeType: "application/json", temperature: 0.6 },
-      }),
-    });
-    const text = await r.text();
+    if (tried.length && Date.now() - started > DEADLINE_MS) break;
+    let r: Response, text: string;
+    try {
+      r = await deps.fetch(`${GEMINI_BASE}/${model}:generateContent`, {
+        method: "POST",
+        headers: { "x-goog-api-key": deps.geminiKey!, "content-type": "application/json" },
+        body: JSON.stringify({
+          contents: [{ role: "user", parts }],
+          generationConfig: { responseMimeType: "application/json", temperature: 0.6 },
+        }),
+        signal: AbortSignal.timeout(PER_MODEL_MS),
+      });
+      text = await r.text();
+    } catch {
+      tried.push(model); last = "Gemini was too slow"; continue; // timed out or network blip: try the next model
+    }
     if (r.ok) {
       lastGoodModel = model;
       try {

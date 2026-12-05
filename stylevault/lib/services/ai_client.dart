@@ -28,7 +28,9 @@ class AiLook {
 /// Something worth buying that the closet lacks, e.g. "Golden Block Heels".
 class ShopRec {
   final String title, reason, query;
-  const ShopRec(this.title, this.reason, this.query);
+  final String category; // Look Builder slot: top | bottom | footwear | jewellery | bag | other
+  final String color; // one colour word for the reference drawing, or ''
+  const ShopRec(this.title, this.reason, this.query, {this.category = 'other', this.color = ''});
 }
 
 /// The stylist chat answer: advice, matching closet pieces, jewellery hints and things to buy. Any part may be empty.
@@ -37,8 +39,9 @@ class ChatAnswer {
   final List<Item> closet;
   final List<String> tags;
   final String tone; // 'yellow' | 'rose' | 'antique' | '' (key of [jewelleryTones])
+  final String anchorSlot; // what the attached photo shows (same slot names as [ShopRec.category]) or ''
   final List<ShopRec> recs;
-  const ChatAnswer(this.reply, {this.closet = const [], this.tags = const [], this.tone = '', this.recs = const []});
+  const ChatAnswer(this.reply, {this.closet = const [], this.tags = const [], this.tone = '', this.anchorSlot = '', this.recs = const []});
 }
 
 /// Reads a `stylist_chat` answer. Unknown closet ids are dropped (the closet may be empty); never throws on missing parts.
@@ -51,9 +54,11 @@ ChatAnswer parseChat(Map<String, dynamic> j, Map<String, Item> byShortId) {
     closet: [for (final id in ids) ?byShortId[id]],
     tags: [for (final t in (j['jewellery_style_tags'] as List? ?? const [])) if (s(t).isNotEmpty) s(t)],
     tone: jewelleryTones.entries.where((e) => e.value.toLowerCase() == label).firstOrNull?.key ?? '',
+    anchorSlot: s(j['anchor_slot']).toLowerCase(),
     recs: [
       for (final x in (j['shopping_recommendations'] as List? ?? const []))
-        if (x is Map && s(x['item_title']).isNotEmpty && s(x['search_query']).isNotEmpty) ShopRec(s(x['item_title']), s(x['reason']), s(x['search_query'])),
+        if (x is Map && s(x['item_title']).isNotEmpty && s(x['search_query']).isNotEmpty)
+          ShopRec(s(x['item_title']), s(x['reason']), s(x['search_query']), category: s(x['category']).isEmpty ? 'other' : s(x['category']).toLowerCase(), color: s(x['color'])),
     ],
   );
 }

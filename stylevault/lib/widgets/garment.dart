@@ -1,7 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 import '../data/models.dart';
 
-enum Kind { tee, shirt, sweater, kurta, trousers, jeans, shorts, jacket, sneaker, loafer, watch, sunglasses, belt, bag, dress, ethnic }
+enum Kind { tee, shirt, sweater, kurta, trousers, jeans, shorts, jacket, sneaker, loafer, heel, jutti, watch, sunglasses, belt, bag, dress, ethnic, necklace, earrings, bangle }
 
 Kind kindOf(Item i) {
   final t = '${i.subType} ${i.name}'.toLowerCase();
@@ -10,12 +10,62 @@ Kind kindOf(Item i) {
     Cat.top => has(['kurta']) ? Kind.kurta : has(['sweater', 'hoodie', 'jumper']) ? Kind.sweater : has(['t-shirt', 'tee', 'polo']) ? Kind.tee : Kind.shirt,
     Cat.bottom => has(['short']) ? Kind.shorts : has(['jean', 'denim']) ? Kind.jeans : Kind.trousers,
     Cat.outer => Kind.jacket,
-    Cat.shoes => has(['sneaker', 'trainer', 'sport']) ? Kind.sneaker : Kind.loafer,
+    Cat.shoes => shoeKind(t),
     Cat.accessory => has(['watch']) ? Kind.watch : has(['glass']) ? Kind.sunglasses : has(['belt']) ? Kind.belt : Kind.bag,
     Cat.dress => Kind.dress,
     Cat.ethnic => Kind.ethnic,
-    Cat.jewellery => Kind.watch, // shortcut: no jewellery drawing; real photos are the normal case
+    Cat.jewellery => jewelleryKind(t),
   };
+}
+
+Kind shoeKind(String t) {
+  bool has(List<String> k) => k.any(t.contains);
+  return has(['heel', 'sandal', 'stiletto', 'wedge', 'pump']) ? Kind.heel
+      : has(['jutti', 'mojari', 'mojri', 'kolhapuri', 'flat', 'ballet']) ? Kind.jutti
+      : has(['sneaker', 'trainer', 'sport']) ? Kind.sneaker : Kind.loafer;
+}
+
+Kind jewelleryKind(String t) =>
+    ['earring', 'jhumk', 'stud', 'bali'].any(t.contains) ? Kind.earrings : ['bangle', 'kada', 'chudi', 'bracelet'].any(t.contains) ? Kind.bangle : Kind.necklace;
+
+/// What to draw for a shopping suggestion, e.g. ("footwear", "Golden Block Heels"). [category] is the stylist's slot name.
+Kind kindForRec(String category, String text) {
+  final t = text.toLowerCase();
+  bool has(List<String> k) => k.any(t.contains);
+  if (has(['saree', 'sari', 'lehenga', 'sherwani', 'anarkali', 'salwar'])) return Kind.ethnic;
+  return switch (category) {
+    'footwear' => shoeKind(t),
+    'jewellery' => jewelleryKind(t),
+    'bottom' => has(['short']) ? Kind.shorts : has(['jean', 'denim']) ? Kind.jeans : Kind.trousers,
+    'top' => has(['kurta', 'kurti']) ? Kind.kurta : has(['sweater', 'hoodie']) ? Kind.sweater : has(['t-shirt', 'tee', 'polo']) ? Kind.tee
+        : has(['blazer', 'jacket', 'shrug', 'coat']) ? Kind.jacket : has(['dress', 'gown']) ? Kind.dress : Kind.shirt,
+    _ => has(['watch']) ? Kind.watch : has(['sunglass', 'glasses']) ? Kind.sunglasses : has(['belt']) ? Kind.belt
+        : has(['necklace', 'earring', 'jhumk', 'bangle', 'kada', 'choker']) ? jewelleryKind(t) : Kind.bag,
+  };
+}
+
+/// A colour word from the stylist ("beige", "maroon") as a paint colour; unknown words give a soft grey.
+Color colorForName(String name) {
+  final n = name.toLowerCase();
+  const words = {
+    'black': 0xFF222226, 'white': 0xFFF4F4F6, 'ivory': 0xFFF3EBD8, 'cream': 0xFFF3EBD8, 'beige': 0xFFD9C3A0, 'nude': 0xFFD9B9A0, 'tan': 0xFFC49A6C,
+    'khaki': 0xFFB8A878, 'brown': 0xFF7A4B2A, 'chocolate': 0xFF5A3825, 'maroon': 0xFF7A1F2B, 'burgundy': 0xFF6D1A2D, 'wine': 0xFF6D1A2D,
+    'red': 0xFFC62F3A, 'pink': 0xFFEE8CB0, 'rose': 0xFFE5A39B, 'blush': 0xFFF1C6C0, 'orange': 0xFFEF8A3C, 'rust': 0xFFB5532C, 'mustard': 0xFFD9A62A,
+    'yellow': 0xFFF2CC4A, 'gold': 0xFFCFA43E, 'silver': 0xFFB8BCC6, 'grey': 0xFF9A9CA6, 'gray': 0xFF9A9CA6, 'green': 0xFF3E8E5A, 'olive': 0xFF6B7A3A,
+    'emerald': 0xFF1F7A5A, 'teal': 0xFF2A8C8C, 'mint': 0xFFA5DDBF, 'blue': 0xFF3F66C8, 'navy': 0xFF1F2F5C, 'sky': 0xFF8EC3EA, 'purple': 0xFF7A4FB0,
+    'lavender': 0xFFC3B3E8, 'lilac': 0xFFC3B3E8, 'violet': 0xFF7A4FB0, 'peach': 0xFFF4B89A, 'coral': 0xFFEF7A6A,
+  };
+  for (final e in words.entries) { if (n.contains(e.key)) return Color(e.value); }
+  return const Color(0xFFA9AEC4);
+}
+
+/// Reference picture for a shopping suggestion: a flat drawing of the item in the suggested colour.
+class RecArt extends StatelessWidget {
+  final String category, text, color;
+  const RecArt({super.key, required this.category, required this.text, this.color = ''});
+  @override
+  Widget build(BuildContext context) => CustomPaint(
+      painter: _GarmentPainter(kindForRec(category, text), colorForName(color.isEmpty ? text : color)), size: Size.infinite);
 }
 
 /// Flat product-style illustration of a garment in the item's colour (used until the user adds a photo).
@@ -90,6 +140,30 @@ class _GarmentPainter extends CustomPainter {
         draw(poly([30, 74, 70, 74, 68, 94, 54, 94, 50, 82, 46, 94, 32, 94])); // churidar / trousers peeking out
         draw(poly([38, 8, 62, 8, 80, 16, 92, 44, 80, 48, 72, 34, 72, 76, 28, 76, 28, 34, 20, 48, 8, 44, 20, 16]));
         canvas.drawLine(const Offset(50, 14), const Offset(50, 40), detail);
+      case Kind.heel:
+        draw(poly([12, 58, 20, 50, 34, 52, 54, 38, 66, 28, 78, 30, 80, 60, 86, 90, 76, 90, 68, 66, 40, 64, 22, 66]));
+        canvas.drawLine(const Offset(56, 42), const Offset(68, 36), detail);
+      case Kind.jutti:
+        final p = Path()..moveTo(8, 56)..quadraticBezierTo(30, 36, 54, 48)..quadraticBezierTo(82, 50, 92, 62)..quadraticBezierTo(94, 72, 86, 72)..lineTo(16, 72)..quadraticBezierTo(6, 70, 8, 56)..close();
+        draw(p);
+        for (var x = 26.0; x < 76; x += 10) { canvas.drawCircle(Offset(x, 60), 1.8, Paint()..color = const Color(0xFFC9A24A)); }
+      case Kind.necklace:
+        final gold = Paint()..color = const Color(0xFFC9A24A)..style = PaintingStyle.stroke..strokeWidth = 3..strokeCap = StrokeCap.round;
+        canvas.drawArc(const Rect.fromLTWH(18, 6, 64, 66), 0.25, 2.64, false, gold);
+        canvas.drawLine(const Offset(50, 72), const Offset(50, 78), gold);
+        draw(Path()..addOval(const Rect.fromLTWH(41, 78, 18, 18)));
+        canvas.drawCircle(const Offset(50, 87), 3.5, Paint()..color = const Color(0xFFFFFFFF).withValues(alpha: .7));
+      case Kind.earrings:
+        for (final x in [32.0, 68.0]) {
+          canvas.drawCircle(Offset(x, 16), 3.5, Paint()..color = const Color(0xFFC9A24A));
+          canvas.drawLine(Offset(x, 19), Offset(x, 34), Paint()..color = const Color(0xFFC9A24A)..strokeWidth = 2);
+          draw(Path()..addOval(Rect.fromCenter(center: Offset(x, 52), width: 18, height: 34)));
+          canvas.drawCircle(Offset(x, 52), 3, Paint()..color = const Color(0xFFFFFFFF).withValues(alpha: .7));
+        }
+      case Kind.bangle:
+        for (final (r, a) in [(34.0, .55), (27.0, .8), (20.0, 1.0)]) {
+          canvas.drawCircle(const Offset(50, 50), r, Paint()..color = color.withValues(alpha: a)..style = PaintingStyle.stroke..strokeWidth = 5);
+        }
       case Kind.bag:
         draw(Path()..addRRect(RRect.fromLTRBR(20, 40, 80, 84, const Radius.circular(8))));
         canvas.drawArc(const Rect.fromLTWH(34, 22, 32, 36), 3.14, 3.14, false, edge..strokeWidth = 3);

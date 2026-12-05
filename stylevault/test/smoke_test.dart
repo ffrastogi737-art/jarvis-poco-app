@@ -408,7 +408,7 @@ void main() {
       'reply_text': 'Maroon glows with rose gold.',
       'matched_closet_ids': [for (final c in cats) items.firstWhere((e) => e['category'] == c)['id']],
       'jewellery_style_tags': ['kundan'], 'recommended_tone': 'Rose Gold',
-      'shopping_recommendations': [{'item_title': 'Golden Block Heels', 'reason': 'Lifts the saree', 'search_query': 'golden block heels'}],
+      'shopping_recommendations': [{'item_title': 'Maroon Velvet Clutch', 'category': 'bag', 'color': 'maroon', 'reason': 'Lifts the saree', 'search_query': 'maroon velvet clutch'}],
     }};
   }
 
@@ -432,7 +432,7 @@ void main() {
     expect(find.text('Shop Suggested Items'), findsOneWidget);
     expect(find.text('Under ₹500', skipOffstage: false), findsOneWidget); // quick refinement chips
     expect(find.text('Heavy Bridal Look', skipOffstage: false), findsOneWidget);
-    expect(t.widget<Text>(find.byKey(const Key('look-count'))).data, 'Your look · 1 of 3 picked'); // closet match fills the outfit slot
+    expect(t.widget<Text>(find.byKey(const Key('look-count'))).data, 'Your look · 2 picked'); // closet matches fill Top and Footwear
 
     final showroom = find.byKey(const Key('showroom'));
     await t.ensureVisible(showroom);
@@ -442,7 +442,7 @@ void main() {
     expect(shop.holds, ['j1']);
     await t.tap(find.descendant(of: showroom, matching: find.text('Choose this')));
     await settle(t);
-    expect(t.widget<Text>(find.byKey(const Key('look-count'))).data, 'Your look · 2 of 3 picked');
+    expect(t.widget<Text>(find.byKey(const Key('look-count'))).data, 'Your look · 3 picked');
 
     await t.ensureVisible(find.text('Buy Now'));
     await t.tap(find.text('Buy Now'));
@@ -453,7 +453,7 @@ void main() {
     await settle(t);
     await t.tap(find.text('Choose this').last);
     await settle(t);
-    expect(t.widget<Text>(find.byKey(const Key('look-count'))).data, 'Your look · 3 of 3 picked');
+    expect(t.widget<Text>(find.byKey(const Key('look-count'))).data, 'Your look · 4 picked'); // the bag goes to Extra
 
     await tapText(t, 'Reset Look');
     expect(find.byKey(const Key('look-builder')), findsNothing);
@@ -478,7 +478,7 @@ void main() {
   testWidgets('the + button attaches an anchor photo that is sent with the message and fills the Outfit slot', (t) async {
     final photo = base64Decode('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==');
     final rig = await pumpApp(t, wardrobe: [], picker: (camera) async => camera ? null : photo);
-    rig.backend.ai = (body) async => {'ok': true, 'data': {'reply_text': 'That kurta is lovely — add a dupatta.', 'matched_closet_ids': [], 'jewellery_style_tags': ['jhumka'], 'recommended_tone': 'Antique', 'shopping_recommendations': []}};
+    rig.backend.ai = (body) async => {'ok': true, 'data': {'reply_text': 'That kurta is lovely — add a dupatta.', 'matched_closet_ids': [], 'jewellery_style_tags': ['jhumka'], 'recommended_tone': 'Antique', 'anchor_slot': 'bottom', 'shopping_recommendations': []}};
     await tapText(t, 'AI Stylist');
     await t.tap(find.byKey(const Key('attach-btn')));
     await settle(t);
@@ -493,7 +493,45 @@ void main() {
     expect(body['message'], 'what goes with this?');
     expect(find.byKey(const Key('attach-preview')), findsNothing);
     expect(find.text('That kurta is lovely — add a dupatta.'), findsOneWidget);
-    expect(t.widget<Text>(find.byKey(const Key('look-count'))).data, 'Your look · 1 of 3 picked');
+    expect(t.widget<Text>(find.byKey(const Key('look-count'))).data, 'Your look · 1 picked');
+    expect(find.descendant(of: find.byKey(const Key('slot-bottom')), matching: find.byType(Image)), findsOneWidget); // the stylist said the photo shows a bottom
+    expect(find.descendant(of: find.byKey(const Key('slot-top')), matching: find.byType(Image)), findsNothing);
+  });
+
+  testWidgets('several pieces can be chosen (chinos AND loafers), "Why this?" and a repeated question cost no extra AI call', (t) async {
+    final rig = await pumpApp(t, wardrobe: []);
+    rig.backend.ai = (body) async => {'ok': true, 'data': {'reply_text': 'Smart date look.', 'matched_closet_ids': [], 'jewellery_style_tags': [], 'recommended_tone': '',
+        'shopping_recommendations': [
+          {'item_title': 'Beige Chinos', 'category': 'bottom', 'color': 'beige', 'reason': 'Classic contrast', 'search_query': 'beige chinos men'},
+          {'item_title': 'Brown Loafers', 'category': 'footwear', 'color': 'brown', 'reason': 'Dressy but easy', 'search_query': 'brown loafers men'},
+        ]}};
+    await tapText(t, 'AI Stylist');
+    await t.enterText(find.byType(TextField), 'date ke liye kya pehnu');
+    await t.tap(find.byIcon(Icons.arrow_forward));
+    await settle(t, 900);
+    expect(find.text('Similar style'), findsNWidgets(2));
+    final cards = find.byKey(const Key('rec-cards'));
+    await t.ensureVisible(cards);
+    await t.tap(find.descendant(of: cards, matching: find.text('Choose this')).first);
+    await settle(t);
+    await t.tap(find.descendant(of: cards, matching: find.text('Choose this')).last);
+    await settle(t);
+    expect(t.widget<Text>(find.byKey(const Key('look-count'))).data, 'Your look · 2 picked'); // both stay picked
+    await t.tap(find.byKey(const Key('slot-bottom'))); // tapping a filled slot clears just that one
+    await settle(t);
+    expect(t.widget<Text>(find.byKey(const Key('look-count'))).data, 'Your look · 1 picked');
+
+    int chatCalls() => rig.backend.aiBodies.where((b) => b['action'] == 'stylist_chat').length;
+    expect(chatCalls(), 1);
+    await t.ensureVisible(find.text('Why this?', skipOffstage: false));
+    await t.tap(find.text('Why this?', skipOffstage: false));
+    await settle(t, 900);
+    expect(find.textContaining('Classic contrast'), findsWidgets);
+    expect(chatCalls(), 1); // answered from the reasons already on screen
+    await t.enterText(find.byType(TextField), 'date ke liye kya pehnu');
+    await t.tap(find.byIcon(Icons.arrow_forward));
+    await settle(t, 900);
+    expect(chatCalls(), 1); // same question, same closet: served from the phone
   });
 
   testWidgets('a clothing item with a photo file shows the real photo, not the drawn icon', (t) async {

@@ -138,9 +138,9 @@ Deno.test("todays_look: prompt uses the profile (no hardcoded person/city), sani
 const chatBody = (extra = {}) => ({ action: "stylist_chat", wardrobe, profile, weather: { temp: 20, condition: "Cloudy", todayMax: 22 }, message: "shadi ka lya kya panu", history: [], ...extra });
 const chatAnswer = {
   reply_text: "Maroon saree ke saath golden heels lo!", matched_closet_ids: ["4", "99", "4"], jewellery_style_tags: ["kundan choker", " jhumka "],
-  recommended_tone: "rose gold",
+  recommended_tone: "rose gold", anchor_slot: " Top ",
   shopping_recommendations: [
-    { item_title: "Golden Block Heels", reason: "Match the zari border", search_query: "golden block heels for women ethnic wear" },
+    { item_title: "Golden Block Heels", category: "Footwear", color: " Gold ", reason: "Match the zari border", search_query: "golden block heels for women ethnic wear" },
     { item_title: "", reason: "dropped: no title", search_query: "x" },
     ...[1, 2, 3, 4, 5].map((n) => ({ item_title: `Clutch ${n}`, reason: "r", search_query: `clutch ${n}` })),
   ],
@@ -155,7 +155,9 @@ Deno.test("stylist_chat: structured answer is cleaned (unknown ids dropped, tone
   assertEquals(d.recommended_tone, "Rose Gold");
   assertEquals(d.jewellery_style_tags, ["kundan choker", "jhumka"]);
   assertEquals(d.shopping_recommendations.length, 4);
-  assertEquals(d.shopping_recommendations[0], { item_title: "Golden Block Heels", reason: "Match the zari border", search_query: "golden block heels for women ethnic wear" });
+  assertEquals(d.shopping_recommendations[0], { item_title: "Golden Block Heels", reason: "Match the zari border", search_query: "golden block heels for women ethnic wear", category: "footwear", color: "gold" });
+  assertEquals(d.shopping_recommendations[1].category, "other"); // unknown / missing slot
+  assertEquals(d.anchor_slot, "top");
   assertEquals(d.reply_text, "Maroon saree ke saath golden heels lo!");
   const prompt: string = JSON.parse(String(calls.gemini[0].init!.body)).contents[0].parts[0].text;
   assertStringIncludes(prompt, JSON.stringify('ye pasand nahi"; DROP TABLE'));
@@ -233,4 +235,13 @@ Deno.test("missing GEMINI_API_KEY secret is reported clearly (and costs nothing)
   assertEquals(r.status, 500);
   assertEquals((await r.json()).error, "SERVER_MISCONFIGURED");
   assertEquals(calls.consume, 0);
+});
+
+// last on purpose: it changes which model is tried first in later tests
+Deno.test("a model that hangs or errors is skipped: the next model answers instead of the app timing out", async () => {
+  let n = 0;
+  const { handle, calls } = setup({ gemini: () => { if (++n === 1) throw new DOMException("timed out", "TimeoutError"); return geminiOk({ reply_text: "ok" }); } });
+  const r = await handle(post(chatBody()));
+  assertEquals(r.status, 200);
+  assertEquals(calls.gemini.length, 2);
 });

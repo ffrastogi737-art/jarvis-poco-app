@@ -131,4 +131,17 @@ void main() {
     expect(parseOccasion('diwali puja ke liye'), 'Festival');
     expect(parseOccasion('hello there'), isNull);
   });
+
+  test('parseChat keeps each suggestion slot and colour and the photo slot; missing parts never throw', () {
+    final a = parseChat({
+      'reply_text': 'Nice', 'anchor_slot': 'Bottom',
+      'shopping_recommendations': [
+        {'item_title': 'Brown Loafers', 'category': 'Footwear', 'color': 'brown', 'search_query': 'brown loafers'},
+        {'item_title': 'Clutch', 'search_query': 'clutch'},
+      ],
+    }, const {});
+    expect(a.anchorSlot, 'bottom');
+    expect([a.recs[0].category, a.recs[0].color, a.recs[1].category, a.recs[1].color], ['footwear', 'brown', 'other', '']);
+    expect(parseChat(const {}, const {}).recs, isEmpty);
+  });
 }
