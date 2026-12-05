@@ -265,7 +265,7 @@ class _Rich extends ConsumerWidget {
     final config = ref.watch(appConfigProvider).value ?? const {};
     final curated = ref.watch(affiliateLinksProvider).value ?? const [];
     final templates = config['affiliate_tags'] is Map ? Map<String, dynamic>.from(config['affiliate_tags'] as Map) : <String, dynamic>{};
-    final matches = showroomMatches(shop, occasion: occasion, tone: a.tone, tags: a.tags).take(8).toList();
+    final matches = showroomMatches(shop, occasion: occasion, tone: a.tone, tags: a.tags, gender: ref.watch(profileProvider).value?.gender ?? '').take(8).toList();
     Widget title(String t) => Padding(padding: const EdgeInsets.only(top: 6, bottom: 8), child: Text(t, style: heading(18)));
     return Padding(
       padding: const EdgeInsets.only(bottom: 14),
@@ -287,7 +287,8 @@ class _Rich extends ConsumerWidget {
             },
           )),
         ],
-        if (matches.isNotEmpty) ...[
+        // a plain chat answer ("suggest a movie") carries no look, so no showroom under it
+        if (matches.isNotEmpty && (a.closet.isNotEmpty || a.recs.isNotEmpty || a.tags.isNotEmpty || a.tone.isNotEmpty)) ...[
           title('Explore Finishing Touches — Our Showroom'),
           ShowroomRow(matches, onChoose: look.chooseJewellery, chosenId: lb.picks[Slot.jewellery]?.piece?.id),
         ],

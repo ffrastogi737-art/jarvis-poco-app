@@ -177,6 +177,18 @@ Deno.test("stylist_chat works with an EMPTY closet and never asks for items firs
   assertEquals((await setup().handle(post(lookBody({ wardrobe: [] })))).status, 400); // the other actions still need a closet
 });
 
+Deno.test("stylist_chat: any topic is welcome, and the jewellery keywords follow the customer (a man gets chain / ring)", async () => {
+  const askFor = async (gender: string) => {
+    const { handle, calls } = setup({ gemini: () => geminiOk({ reply_text: "Sure!", matched_closet_ids: [], shopping_recommendations: [] }) });
+    assertEquals((await handle(post(chatBody({ profile: { ...profile, gender }, message: "mujhe ek achhi movie suggest karo" })))).status, 200);
+    return String(JSON.parse(String(calls.gemini[0].init!.body)).contents[0].parts[0].text);
+  };
+  const men = await askFor("men"), women = await askFor("women");
+  assertStringIncludes(men, "any question they ask, on any topic");
+  assertStringIncludes(men, "for a man use words like chain, ring");
+  assertStringIncludes(women, "for a woman use words like necklace, jhumka");
+});
+
 Deno.test("stylist_chat: an attached anchor photo goes to Gemini together with the message; a bad photo is rejected before quota", async () => {
   const { handle, calls } = setup({ gemini: () => geminiOk({ reply_text: "Lovely saree" }) });
   const r = await handle(post(chatBody({ wardrobe: [], image: "QUJDRA==", mimeType: "image/jpeg" })));

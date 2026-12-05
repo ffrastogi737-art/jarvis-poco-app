@@ -505,6 +505,19 @@ void main() {
     expect(find.textContaining('to generate outfits'), findsNothing);
   });
 
+  testWidgets('a general question gets a plain answer: no showroom or shopping cards under it', (t) async {
+    final rig = await pumpApp(t, wardrobe: []);
+    rig.retail.pieces.add(const ShopPiece(id: 'p1', title: 'Gold Chain', category: 'chain'));
+    rig.backend.ai = (body) async => {'ok': true, 'data': {'reply_text': 'Try a feel-good comedy tonight.', 'matched_closet_ids': [], 'jewellery_style_tags': [], 'recommended_tone': '', 'shopping_recommendations': []}};
+    await tapText(t, 'AI Stylist');
+    await t.enterText(find.byType(TextField), 'mujhe ek achhi movie suggest karo');
+    await t.tap(find.byIcon(Icons.arrow_forward));
+    await settle(t, 900);
+    expect(find.text('Try a feel-good comedy tonight.'), findsOneWidget);
+    expect(find.textContaining('Our Showroom'), findsNothing);
+    expect(find.text('Shop Suggested Items'), findsNothing);
+  });
+
   testWidgets('the + button attaches an anchor photo that is sent with the message and fills the Outfit slot', (t) async {
     final photo = base64Decode('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==');
     final rig = await pumpApp(t, wardrobe: [], picker: (camera) async => camera ? null : photo);

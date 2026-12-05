@@ -1,5 +1,6 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
+import '../backend/backend.dart' show profileProvider;
 import '../backend/retail.dart';
 import '../data/models.dart';
 import '../engine/outfit_engine.dart';
@@ -27,7 +28,7 @@ class FinishingTouches extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final shop = ref.watch(shopJewelleryProvider).value ?? const [];
-    final matches = showroomMatches(shop, occasion: occasion, tone: tone).take(8).toList();
+    final matches = showroomMatches(shop, occasion: occasion, tone: tone, gender: ref.watch(profileProvider).value?.gender ?? '').take(8).toList();
     final config = ref.watch(appConfigProvider).value ?? const {};
     final curated = ref.watch(affiliateLinksProvider).value ?? const [];
     final templates = config['affiliate_tags'] is Map ? Map<String, dynamic>.from(config['affiliate_tags'] as Map) : <String, dynamic>{};

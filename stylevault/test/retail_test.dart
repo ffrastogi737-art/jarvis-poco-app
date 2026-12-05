@@ -94,4 +94,15 @@ void main() {
     expect(refFor(refs, 'top', 'Linen shirt'), isNull);
     expect(refFor(const [], 'top', 'Shirt'), isNull);
   });
+
+  test('showroom by customer: a man never sees women-only pieces, own-gender pieces come first, "other" sees all', () {
+    const chain = ShopPiece(id: 'c', title: 'Gold Chain', category: 'chain', forGender: 'men');
+    const jhumka = ShopPiece(id: 'j', title: 'Jhumka', category: 'earrings', forGender: 'women');
+    const ring = ShopPiece(id: 'r', title: 'Plain Ring', category: 'ring');
+    expect(showroomMatches([jhumka, ring, chain], gender: 'men').map((p) => p.id), ['c', 'r']);
+    expect(showroomMatches([chain, ring, jhumka], gender: 'women').map((p) => p.id), ['j', 'r']);
+    expect(showroomMatches([chain, ring, jhumka], gender: 'other').length, 3);
+    expect(ShopPiece.fromRow({'id': 'x', 'for_gender': 'men'}).forGender, 'men');
+    expect(ShopPiece.fromRow({'id': 'x'}).toRow()['for_gender'], 'all');
+  });
 }

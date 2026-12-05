@@ -8,28 +8,30 @@ import 'package:uuid/uuid.dart';
 /// The two shops (also the only brands the database accepts for catalogue pieces).
 const shopBrands = ['Shri Radha Krishna Jewellers', 'Neeraj Jewellers'];
 const jewelleryTones = {'yellow': '22K Yellow 1-Gram Gold', 'rose': 'Rose Gold', 'antique': 'Antique'};
-const jewelleryKinds = ['necklace', 'earrings', 'bangles', 'ring', 'maang tikka', 'set', 'other'];
+const jewelleryKinds = ['necklace', 'chain', 'pendant', 'earrings', 'bangles', 'bracelet', 'kada', 'ring', 'maang tikka', 'set', 'other'];
+/// Who a piece is made for (`for_gender`): shown next to the owner's choice and used to match the customer.
+const jewelleryFor = {'all': 'Everyone', 'men': 'Men', 'women': 'Women'};
 
 /// One piece in the shop catalogue (`shop_jewellery`).
 class ShopPiece {
-  final String id, title, category, brand, tone, imagePath;
+  final String id, title, category, brand, tone, imagePath, forGender;
   final int? priceMin, priceMax;
   final List<String> occasions;
   final bool exchangeBadge, isActive;
   const ShopPiece({required this.id, required this.title, this.category = 'set', this.brand = 'Shri Radha Krishna Jewellers',
-      this.tone = 'yellow', this.imagePath = '', this.priceMin, this.priceMax, this.occasions = const [], this.exchangeBadge = false, this.isActive = true});
+      this.tone = 'yellow', this.imagePath = '', this.priceMin, this.priceMax, this.occasions = const [], this.exchangeBadge = false, this.isActive = true, this.forGender = 'all'});
 
   factory ShopPiece.fromRow(Map<String, dynamic> r) => ShopPiece(
         id: '${r['id']}', title: '${r['title'] ?? ''}', category: '${r['category'] ?? 'set'}', brand: '${r['brand'] ?? ''}',
         tone: '${r['tone'] ?? 'yellow'}', imagePath: '${r['image_path'] ?? ''}',
         priceMin: (r['price_min'] as num?)?.toInt(), priceMax: (r['price_max'] as num?)?.toInt(),
         occasions: [for (final o in (r['occasions'] as List? ?? const [])) '$o'],
-        exchangeBadge: r['exchange_badge'] == true, isActive: r['is_active'] != false,
+        exchangeBadge: r['exchange_badge'] == true, isActive: r['is_active'] != false, forGender: '${r['for_gender'] ?? 'all'}',
       );
 
   Map<String, dynamic> toRow() => {
         'id': id, 'title': title, 'category': category, 'brand': brand, 'tone': tone, 'image_path': imagePath,
-        'price_min': priceMin, 'price_max': priceMax, 'occasions': occasions, 'exchange_badge': exchangeBadge, 'is_active': isActive,
+        'price_min': priceMin, 'price_max': priceMax, 'occasions': occasions, 'exchange_badge': exchangeBadge, 'is_active': isActive, 'for_gender': forGender,
       };
 
   String get price => switch ((priceMin, priceMax)) {
@@ -214,10 +216,11 @@ final affiliateLinksProvider = FutureProvider.autoDispose<List<AffLink>>((ref) =
 
 // ───────────────────────── small pure helpers (unit-tested) ─────────────────────────
 /// Showroom pieces that suit this look: active, the chosen metal tone first, then ones made for the occasion.
-List<ShopPiece> showroomMatches(List<ShopPiece> all, {String occasion = '', String tone = '', List<String> tags = const []}) {
-  final active = all.where((p) => p.isActive).toList();
+/// [gender] ('men' / 'women') drops pieces made for the other one and puts ones made for this customer first.
+List<ShopPiece> showroomMatches(List<ShopPiece> all, {String occasion = '', String tone = '', List<String> tags = const [], String gender = ''}) {
+  final active = all.where((p) => p.isActive && (p.forGender == 'all' || gender != 'men' && gender != 'women' || p.forGender == gender)).toList();
   bool tagged(ShopPiece p) => tags.any((t) => t.length > 2 && '${p.title} ${p.category}'.toLowerCase().contains(t.toLowerCase()));
-  int score(ShopPiece p) => (tagged(p) ? 3 : 0) + (tone.isNotEmpty && p.tone == tone ? 2 : 0) + (p.occasions.any((o) => o.toLowerCase() == occasion.toLowerCase()) ? 1 : 0);
+  int score(ShopPiece p) => (gender.isNotEmpty && p.forGender == gender ? 4 : 0) + (tagged(p) ? 3 : 0) + (tone.isNotEmpty && p.tone == tone ? 2 : 0) + (p.occasions.any((o) => o.toLowerCase() == occasion.toLowerCase()) ? 1 : 0);
   return active..sort((a, b) => score(b).compareTo(score(a)));
 }
 
