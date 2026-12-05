@@ -57,10 +57,8 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                 child: ConstrainedBox(
                   constraints: const BoxConstraints(maxWidth: 420),
                   child: AutofillGroup(child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-                    const Icon(Icons.checkroom, size: 56, color: C.accent),
-                    const SizedBox(height: 14),
-                    Text('StyleVault', textAlign: TextAlign.center, style: heading(38, w: FontWeight.w600)),
-                    const SizedBox(height: 6),
+                    Image.asset('assets/logo.png', height: 190, semanticLabel: 'StyleVault'),
+                    const SizedBox(height: 10),
                     const Text('Your AI Stylist by Shri Radha Krishna Jewellers', textAlign: TextAlign.center, style: TextStyle(color: C.grey, fontSize: 14)),
                     const SizedBox(height: 30),
                     if (creating) ...[
