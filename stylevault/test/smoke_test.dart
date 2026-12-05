@@ -21,6 +21,7 @@ import 'package:stylevault/services/geocode.dart';
 import 'package:stylevault/services/weather.dart';
 import 'package:stylevault/widgets/common.dart';
 import 'package:stylevault/widgets/garment.dart';
+import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 import 'helpers.dart';
 
 class _Wardrobe extends WardrobeNotifier {
@@ -477,6 +478,20 @@ void main() {
 
     await tapText(t, 'Reset Look');
     expect(find.byKey(const Key('look-builder')), findsNothing);
+  });
+
+  testWidgets('no shoes in the closet: planner fills the week with outfits and "Add clothes" opens the closet', (t) async {
+    sqfliteFfiInit(); // the planner keeps its week in a local database
+    databaseFactory = databaseFactoryFfi;
+    await pumpApp(t, wardrobe: sampleWardrobe().where((i) => i.cat != Cat.shoes).toList());
+    await tapText(t, 'Planner');
+    await settle(t);
+    expect(find.text('Add clothes'), findsNothing);
+    expect(find.text('Add shoes to generate outfits.'), findsNothing);
+    await tapText(t, 'Regenerate Weekly Plan');
+    await settle(t);
+    expect(find.text('Add clothes'), findsNothing); // every day has an outfit
+    await pop(t);
   });
 
   testWidgets('an empty closet still gets styling advice and things to buy (no "Add shoes" wall)', (t) async {

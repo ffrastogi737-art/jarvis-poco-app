@@ -5,6 +5,7 @@ import '../engine/outfit_engine.dart';
 import '../services/weather.dart';
 import '../theme.dart';
 import '../widgets/common.dart';
+import 'add_clothing.dart';
 import 'result.dart';
 
 class PlannerScreen extends ConsumerWidget {
@@ -34,7 +35,7 @@ class PlannerScreen extends ConsumerWidget {
   Widget _row(BuildContext context, WidgetRef ref, int i, PlanDay d, Weather wx) {
     final o = d.outfit, n = ref.read(planProvider.notifier);
     return GestureDetector(
-      onTap: o == null ? null : () => go(context, ResultScreen(request: Request(activityOccasion[d.activity] ?? 'Casual Outing', style: '', temp: wx.tempOn(d.date), date: d.date), initial: o)),
+      onTap: () => o == null ? go(context, const AddClothingScreen()) : go(context, ResultScreen(request: Request(activityOccasion[d.activity] ?? 'Casual Outing', style: '', temp: wx.tempOn(d.date), date: d.date), initial: o)),
       child: Container(
         margin: const EdgeInsets.only(bottom: 10), padding: const EdgeInsets.all(12), decoration: cardDeco(context, r: 18),
         child: Row(children: [

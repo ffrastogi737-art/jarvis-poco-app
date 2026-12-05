@@ -29,6 +29,7 @@ void main() {
     });
     test('accepts ONE dress or ethnic set + shoes', () {
       expect(parseLook({'itemIds': ['uuid-dress', 'uuid-shoe']}, w, r).outfit.primary!.name, 'Red Dress');
+      expect(parseLook({'itemIds': ['uuid-top', 'uuid-bot']}, w, r).outfit.of(Cat.shoes), isNull); // shoes are optional
       expect(parseLook({'itemIds': ['uuid-ethnic', 'uuid-shoe', 'uuid-out']}, w, r).outfit.of(Cat.outer), isNotNull);
     });
     test('rejects invented ids, hidden items, duplicates and malformed outfits', () {
@@ -36,7 +37,6 @@ void main() {
         ['uuid-top', 'uuid-bot', 'invented'], // not in the wardrobe
         ['uuid-hidden', 'uuid-bot', 'uuid-shoe'], // hidden item
         ['uuid-top', 'uuid-top', 'uuid-bot', 'uuid-shoe'], // duplicate
-        ['uuid-top', 'uuid-bot'], // no shoes
         ['uuid-dress', 'uuid-top', 'uuid-bot', 'uuid-shoe'], // dress AND top+bottom
         ['uuid-dress', 'uuid-ethnic', 'uuid-shoe'], // two one-pieces
         ['uuid-top', 'uuid-shoe'], // top without bottom

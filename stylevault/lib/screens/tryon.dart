@@ -41,7 +41,7 @@ class _TryOnScreenState extends ConsumerState<TryOnScreen> {
   Widget build(BuildContext context) {
     Widget stage;
     if (choices.isEmpty) {
-      stage = const Center(child: Padding(padding: EdgeInsets.all(24), child: Text('Add at least a top, bottom and shoes first.', style: TextStyle(color: C.grey))));
+      stage = const Center(child: Padding(padding: EdgeInsets.all(24), child: Text('Add at least a top and a bottom first.', style: TextStyle(color: C.grey))));
     } else if (!applied) {
       stage = photo != null ? Image.file(File(photo!), fit: BoxFit.cover) : const Center(child: Text('Add your photo (optional), pick an outfit, then Apply', style: TextStyle(color: C.grey), textAlign: TextAlign.center));
     } else if (photo == null) {

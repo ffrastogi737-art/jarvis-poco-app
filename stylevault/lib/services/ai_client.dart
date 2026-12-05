@@ -79,7 +79,7 @@ Detection parseDetection(Map<String, dynamic> j) {
 }
 
 /// Turns a stylist answer into an outfit made ONLY of the user's visible items, or throws.
-/// An outfit is top + bottom, or ONE one-piece (dress / ethnic set), plus exactly one pair of shoes.
+/// An outfit is top + bottom, or ONE one-piece (dress / ethnic set), plus at most one pair of shoes.
 AiLook parseLook(Map<String, dynamic> j, List<Item> wardrobe, Request r) {
   final byId = {for (final i in wardrobe.where((i) => !i.hidden && i.id != null)) i.id!: i};
   final ids = [for (final v in (j['itemIds'] as List? ?? [])) '$v'];
@@ -91,8 +91,8 @@ AiLook parseLook(Map<String, dynamic> j, List<Item> wardrobe, Request r) {
   int n(Cat c) => items.where((i) => i.cat == c).length;
   final onePieces = n(Cat.dress) + n(Cat.ethnic);
   final hasBase = onePieces == 1 ? n(Cat.top) == 0 && n(Cat.bottom) == 0 : onePieces == 0 && n(Cat.top) == 1 && n(Cat.bottom) == 1;
-  if (!hasBase || n(Cat.shoes) != 1 || n(Cat.outer) > 1 || n(Cat.accessory) > 2 || n(Cat.jewellery) > 3) {
-    throw const FormatException('Answer is not a top + bottom (or one dress / ethnic set) with one pair of shoes');
+  if (!hasBase || n(Cat.shoes) > 1 || n(Cat.outer) > 1 || n(Cat.accessory) > 2 || n(Cat.jewellery) > 3) {
+    throw const FormatException('Answer is not a top + bottom (or one dress / ethnic set) with at most one pair of shoes');
   }
   if (r.temp > 26) items = items.where((i) => i.cat != Cat.outer).toList(); // too warm for a layer
   final occasion = knownOccasions.where((o) => o.toLowerCase() == '${j['occasion'] ?? ''}'.toLowerCase().trim()).firstOrNull ?? r.occasion;

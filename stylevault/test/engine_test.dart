@@ -130,9 +130,9 @@ void main() {
     });
 
     test('missingFor explains exactly what is needed', () {
-      expect(missingFor([]), contains('shoes'));
+      expect(missingFor([]), contains('a top and bottom'));
       expect(missingFor([mk('Shirt', 'Navy', Cat.top, 0xFF1F2F55), mk('Shoes', 'Brown', Cat.shoes, 0xFF6B4423)]), contains('a bottom'));
-      expect(missingFor([mk('Dress', 'Red', Cat.dress, 0xFFC0272D)]), contains('shoes'));
+      expect(missingFor([mk('Dress', 'Red', Cat.dress, 0xFFC0272D)]), isNull);
       expect(missingFor([mk('Dress', 'Red', Cat.dress, 0xFFC0272D, hidden: true), mk('Shoes', 'Brown', Cat.shoes, 0xFF6B4423)]), contains('dress'));
     });
 
@@ -153,5 +153,17 @@ void main() {
       expect((o.why, o.items.length), ('because', 2));
       expect(o.score, inInclusiveRange(0, 100));
     });
+  });
+
+  test('shoes are optional: no shoes still gives outfits, shoes are used whenever the closet has some', () {
+    final noShoes = closet().where((i) => i.cat != Cat.shoes).toList();
+    expect(missingFor(noShoes), isNull);
+    final outs = eng().rank(noShoes, req('Casual Outing', 24));
+    expect(outs, isNotEmpty);
+    expect(outs.every((o) => o.of(Cat.shoes) == null && o.hasBase), isTrue);
+    expect(eng().rank(closet(), req('Casual Outing', 24)).every((o) => o.of(Cat.shoes) != null), isTrue);
+    expect(missingFor(closet().where((i) => i.cat == Cat.shoes).toList()), isNotNull); // a top and bottom are still needed
+    final ev = eng().evaluate([closet()[0], closet()[2]], req('Casual Outing', 24));
+    expect(ev.items.length, 2);
   });
 }

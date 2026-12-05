@@ -76,10 +76,13 @@ double _pair(Item a, Item b) {
 }
 
 /// [a] is the top or the one-piece; [b] is the bottom (null for a one-piece).
-double _harmony(Item a, Item? b, Item s, Item? o) {
-  var sum = b != null ? 3 * _pair(a, b) + _pair(a, s) + _pair(b, s) : 3 * _pair(a, s), w = b != null ? 5.0 : 3.0;
+double _harmony(Item a, Item? b, Item? s, Item? o) {
+  var sum = 0.0, w = 0.0; // shoes are optional: each pairing counts only when that piece is there
+  if (b != null) { sum += 3 * _pair(a, b); w += 3; }
+  if (s != null) { if (b != null) { sum += _pair(a, s) + _pair(b, s); w += 2; } else { sum += 3 * _pair(a, s); w += 3; } }
   if (o != null) { sum += 2 * _pair(o, a) + (b != null ? _pair(o, b) : 0); w += b != null ? 3 : 2; }
-  final bold = [a, ?b, s, ?o].where((i) => !_neutral(i) && !_flattering.contains(i.colorName) && HSLColor.fromColor(i.color).saturation > .55).length;
+  if (w == 0) return .5;
+  final bold = [a, ?b, ?s, ?o].where((i) => !_neutral(i) && !_flattering.contains(i.colorName) && HSLColor.fromColor(i.color).saturation > .55).length;
   return (sum / w - (bold > 1 ? .25 * (bold - 1) : 0)).clamp(0.0, 1.0);
 }
 
@@ -111,6 +114,7 @@ class OutfitEngine {
     }
 
     final tops = pool(Cat.top, ban: banTops), bottoms = pool(Cat.bottom, ban: banBottoms), shoes = pool(Cat.shoes);
+    final shoeOpts = shoes.isEmpty ? <Item?>[null] : <Item?>[...shoes]; // no shoes in the closet: outfits still get made
     final onePieces = [...pool(Cat.dress, ban: banTops), ...pool(Cat.ethnic, ban: banTops)];
     final outers = r.temp > 26 ? <Item>[] : pool(Cat.outer);
     final outerOpts = <Item?>[if (r.temp >= 16 || outers.isEmpty) null, ...outers];
@@ -118,7 +122,7 @@ class OutfitEngine {
     final out = <Outfit>[];
     for (final t in tops) {
       for (final b in bottoms) {
-        for (final s in shoes) {
+        for (final s in shoeOpts) {
           for (final o in outerOpts) {
             out.add(_score(t, b, s, o, acc, r, lo, hi));
           }
@@ -126,7 +130,7 @@ class OutfitEngine {
       }
     }
     for (final p in onePieces) {
-      for (final s in shoes) {
+      for (final s in shoeOpts) {
         for (final o in outerOpts) {
           out.add(_score(p, null, s, o, acc, r, lo, hi));
         }
@@ -143,8 +147,8 @@ class OutfitEngine {
   }
 
   /// [t] = top or one-piece; [b] = bottom (null when [t] is a one-piece).
-  Outfit _score(Item t, Item? b, Item s, Item? o, List<Item> acc, Request r, int lo, int hi) {
-    final core = [t, ?b, s, ?o];
+  Outfit _score(Item t, Item? b, Item? s, Item? o, List<Item> acc, Request r, int lo, int hi) {
+    final core = [t, ?b, ?s, ?o];
     final harmony = _harmony(t, b, s, o);
     final fs = core.map(formalityOf).toList();
     double fit(int f) => f >= lo && f <= hi ? 1 : max(0, 1 - .35 * (f < lo ? lo - f : f - hi));
@@ -159,8 +163,9 @@ class OutfitEngine {
     final score = 100 * (.35 * harmony + .25 * occ + .10 * skin + .15 * fresh + .10 * style + .05 * weather);
     final avgF = fs.reduce((a, b) => a + b) / fs.length;
     final pairing = harmony > .9 ? 'a classic colour pairing' : harmony > .7 ? 'a balanced colour pairing' : 'a bold, confident contrast';
-    final why = '${t.name} with ${b?.name ?? s.name} is $pairing. '
-        '${b == null ? 'A complete look that stays' : '${s.name} keeps it'} ${avgF >= 3.5 ? 'polished' : 'relaxed'} for ${r.occasion.toLowerCase()}. '
+    final pair = b?.name ?? s?.name;
+    final why = '${pair == null ? t.name : '${t.name} with $pair'} is $pairing. '
+        '${b == null ? 'A complete look that stays' : s != null ? '${s.name} keeps it' : 'The look stays'} ${avgF >= 3.5 ? 'polished' : 'relaxed'} for ${r.occasion.toLowerCase()}. '
         '${o != null ? 'The ${o.name} adds a layer for ${r.temp.round()}°C.' : r.temp > 26 ? 'Light layers suit the ${r.temp.round()}°C heat.' : 'Comfortable at ${r.temp.round()}°C.'}'
         '${fresh > .8 ? ' It uses pieces you have not worn lately.' : ''}';
     final tags = [if (harmony > .75) 'Colour Harmony', if (weather >= .9) 'Weather Ready', if (avgF <= 3) 'Comfortable', if (fresh > .8) 'Fresh Pick', if (skin > .8) 'Flattering Colours'];
@@ -172,7 +177,7 @@ class OutfitEngine {
     Item? one(Cat c) => items.where((i) => i.cat == c).firstOrNull;
     final base = one(Cat.top) ?? one(Cat.dress) ?? one(Cat.ethnic)!;
     final (lo, hi) = occasionRange[r.occasion] ?? (1, 4);
-    final o = _score(base, base.cat == Cat.top ? one(Cat.bottom)! : null, one(Cat.shoes)!, one(Cat.outer), items.where((i) => i.cat == Cat.accessory).toList(), r, lo, hi);
+    final o = _score(base, base.cat == Cat.top ? one(Cat.bottom) : null, one(Cat.shoes), one(Cat.outer), items.where((i) => i.cat == Cat.accessory).toList(), r, lo, hi);
     return why == null ? o : Outfit(o.items, o.score, why, o.tags);
   }
 
@@ -248,7 +253,6 @@ String? missingFor(List<Item> w) {
   final v = w.where((i) => !i.hidden);
   bool has(Cat c) => v.any((i) => i.cat == c);
   final need = <String>[
-    if (!has(Cat.shoes)) 'shoes',
     if (!(has(Cat.top) && has(Cat.bottom)) && !has(Cat.dress) && !has(Cat.ethnic))
       has(Cat.top) ? 'a bottom' : has(Cat.bottom) ? 'a top' : 'a top and bottom (or a dress / ethnic set)',
   ];

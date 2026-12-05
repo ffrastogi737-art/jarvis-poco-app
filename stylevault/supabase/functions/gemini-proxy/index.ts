@@ -138,7 +138,7 @@ ${wardrobeLines(x.wardrobe)}
 
 Rules:
 - Use ONLY ids from the list above. Never invent items.
-- An outfit is EITHER one top + one bottom, OR a single one-piece (category dress or ethnic) — never both — plus exactly one pair of shoes. Add at most one outer layer (only if it is cooler than about 22°C or the occasion is formal; never above 26°C) and 0-2 accessories.
+- An outfit is EITHER one top + one bottom, OR a single one-piece (category dress or ethnic) — never both — plus at most one pair of shoes (leave shoes out when the closet has none). Add at most one outer layer (only if it is cooler than about 22°C or the occasion is formal; never above 26°C) and 0-2 accessories.
 - Prefer an ethnic set for weddings and festivals when the wardrobe has one.
 - You may add 0-3 jewellery pieces (category jewellery) that suit the neckline and occasion; jewellery does not count as an accessory.
 - Match the occasion's formality, keep colours harmonious (at most one bold colour), prefer items not worn in the last 3 days.
