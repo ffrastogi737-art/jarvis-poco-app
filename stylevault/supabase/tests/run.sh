@@ -20,3 +20,4 @@ run sv_test1_$$ 001_init.sql -- 01_rls_and_quota_test.sql
 run sv_test2_$$ 001_init.sql 002_retail.sql -- 02_retail_test.sql
 run sv_test3_$$ 001_init.sql 002_retail.sql 003_style_refs.sql -- 03_style_refs_test.sql
 run sv_test4_$$ 001_init.sql 002_retail.sql 005_jewellery_gender.sql -- 04_jewellery_gender_test.sql
+run sv_test5_$$ 001_init.sql 002_retail.sql 005_jewellery_gender.sql 006_shop_featured.sql -- 05_shop_featured_test.sql

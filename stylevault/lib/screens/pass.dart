@@ -6,6 +6,7 @@ import '../backend/errors.dart';
 import '../backend/retail.dart';
 import '../theme.dart';
 import '../widgets/common.dart';
+import 'shop.dart' show openShopTab;
 
 /// "Your AI Stylist is paused" + 6-digit unlock code (+ a friend's referral code on the first activation).
 class PassScreen extends ConsumerStatefulWidget {
@@ -78,6 +79,9 @@ class _PassScreenState extends ConsumerState<PassScreen> {
           if (error != null) Padding(padding: const EdgeInsets.only(top: 10), child: Text(error!, style: const TextStyle(color: Colors.redAccent))),
           const SizedBox(height: 16),
           PrimaryButton(busy ? 'Checking…' : 'Unlock', icon: Icons.lock_open, sparkle: false, onTap: busy ? null : _redeem),
+          const SizedBox(height: 10),
+          OutlinedButton.icon(key: const Key('pass-shop'), onPressed: () => openShopTab(context, ref), icon: const Icon(Icons.storefront),
+              label: const Text('No code yet? Browse the Shop'), style: OutlinedButton.styleFrom(minimumSize: const Size.fromHeight(48))),
         ],
         if (p != null && p.referralCode.isNotEmpty) ...[
           const SizedBox(height: 30),

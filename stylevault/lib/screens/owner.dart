@@ -114,7 +114,7 @@ class _Catalogue extends ConsumerWidget {
                       contentPadding: const EdgeInsets.symmetric(vertical: 4),
                       leading: ClipRRect(borderRadius: BorderRadius.circular(10), child: ShopImage(api.imageUrl(p.imagePath), size: 56)),
                       title: Text(p.title, style: TextStyle(fontWeight: FontWeight.w600, color: p.isActive ? null : C.grey)),
-                      subtitle: Text('${p.brand}\n${[p.price, jewelleryTones[p.tone] ?? '', if (p.forGender != 'all') 'For ${jewelleryFor[p.forGender] ?? p.forGender}', if (p.exchangeBadge) '50% Exchange'].where((s) => s.isNotEmpty).join(' · ')}'),
+                      subtitle: Text('${p.brand}\n${[p.price, jewelleryTones[p.tone] ?? '', if (p.forGender != 'all') 'For ${jewelleryFor[p.forGender] ?? p.forGender}', if (p.exchangeBadge) '50% Exchange', if (p.isFeatured) 'Featured'].where((s) => s.isNotEmpty).join(' · ')}'),
                       isThreeLine: true,
                       trailing: Switch(value: p.isActive, onChanged: (v) async {
                         await api.saveJewellery(ShopPiece.fromRow({...p.toRow(), 'is_active': v}), null);
@@ -152,7 +152,7 @@ class _JewelleryEditorState extends ConsumerState<JewelleryEditor> {
   late final p = widget.piece;
   late final title = TextEditingController(text: p?.title ?? ''), min = TextEditingController(text: p?.priceMin?.toString() ?? ''), max = TextEditingController(text: p?.priceMax?.toString() ?? '');
   late String category = p?.category ?? 'set', brand = p?.brand ?? shopBrands.first, tone = p?.tone ?? 'yellow', forGender = p?.forGender ?? 'all';
-  late bool badge = p?.exchangeBadge ?? false, active = p?.isActive ?? true;
+  late bool badge = p?.exchangeBadge ?? false, active = p?.isActive ?? true, featured = p?.isFeatured ?? false;
   late final occ = <String>{...?p?.occasions};
   Uint8List? photo;
   bool busy = false;
@@ -171,7 +171,7 @@ class _JewelleryEditorState extends ConsumerState<JewelleryEditor> {
     try {
       await ref.read(retailProvider).saveJewellery(ShopPiece(
         id: p?.id ?? const Uuid().v4(), title: title.text.trim(), category: category, brand: brand, tone: tone, imagePath: p?.imagePath ?? '',
-        priceMin: int.tryParse(min.text.trim()), priceMax: int.tryParse(max.text.trim()), occasions: occ.toList(), exchangeBadge: badge, isActive: active, forGender: forGender,
+        priceMin: int.tryParse(min.text.trim()), priceMax: int.tryParse(max.text.trim()), occasions: occ.toList(), exchangeBadge: badge, isActive: active, forGender: forGender, isFeatured: featured,
       ), photo);
       ref.invalidate(shopJewelleryProvider);
       if (mounted) Navigator.pop(context);
@@ -221,6 +221,7 @@ class _JewelleryEditorState extends ConsumerState<JewelleryEditor> {
             FilterChip(label: Text(o), selected: occ.contains(o), onSelected: (v) => setState(() => v ? occ.add(o) : occ.remove(o))),
         ]),
         SwitchListTile(contentPadding: EdgeInsets.zero, title: const Text('"50% Retail Exchange" badge'), value: badge, onChanged: (v) => setState(() => badge = v)),
+        SwitchListTile(key: const Key('featured'), contentPadding: EdgeInsets.zero, title: const Text('Featured (shows first under "Popular")'), value: featured, onChanged: (v) => setState(() => featured = v)),
         SwitchListTile(contentPadding: EdgeInsets.zero, title: const Text('Show in the app (active)'), value: active, onChanged: (v) => setState(() => active = v)),
         const SizedBox(height: 10),
         PrimaryButton(busy ? 'Saving…' : 'Save', sparkle: false, onTap: busy ? null : _save),

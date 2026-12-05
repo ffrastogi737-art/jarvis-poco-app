@@ -18,6 +18,7 @@ import 'finishing.dart';
 import '../widgets/garment.dart';
 import 'look_builder.dart';
 import 'pass.dart';
+import 'shop.dart' show openShopTab;
 
 class ChatMsg {
   final bool user;
@@ -237,7 +238,10 @@ class _Bubble extends ConsumerWidget {
       if (a != null) const Padding(padding: EdgeInsets.only(bottom: 4), child: Text('Stylist Advice', style: TextStyle(fontWeight: FontWeight.w700, color: C.primary, fontSize: 12.5))),
       Padding(padding: EdgeInsets.only(bottom: m.note == null ? 10 : 4), child: Text(m.text)),
       if (m.note != null) Padding(padding: const EdgeInsets.only(bottom: 10), child: Text(m.note!, style: const TextStyle(color: C.grey, fontSize: 11.5))),
-      if (m.limit) Padding(padding: const EdgeInsets.only(bottom: 10), child: FilledButton(onPressed: () => go(context, const PassScreen()), child: const Text('Enter unlock code'))),
+      if (m.limit) Padding(padding: const EdgeInsets.only(bottom: 10), child: Wrap(spacing: 8, runSpacing: 6, children: [
+        FilledButton(onPressed: () => go(context, const PassScreen()), child: const Text('Enter unlock code')),
+        OutlinedButton.icon(onPressed: () => openShopTab(context, ref), icon: const Icon(Icons.storefront), label: const Text('Browse Shop')),
+      ])),
       if (m.outfit != null)
         Container(
           margin: const EdgeInsets.only(bottom: 14), padding: const EdgeInsets.all(12), decoration: cardDeco(context),
@@ -399,11 +403,22 @@ class LookPlanner extends ConsumerWidget {
     final fest = nextFestival(ref.watch(appConfigProvider).value?['festivals'], now);
     return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
       if (p != null && !p.passActive(now))
+        Card(child: Column(children: [
+          ListTile(
+            key: const Key('paused-banner'), leading: const Icon(Icons.pause_circle_filled, color: C.accent),
+            title: const Text('Your 30-day AI Stylist pass has ended', style: TextStyle(fontWeight: FontWeight.w700)),
+            subtitle: const Text('Shop ₹100+ at Shri Radha Krishna Jewellers (6 Netaji Street, Tilak Road) for your next 6-digit unlock code.'),
+            trailing: const Icon(Icons.chevron_right), onTap: () => go(context, const PassScreen()),
+          ),
+          Padding(padding: const EdgeInsets.fromLTRB(12, 0, 12, 10), child: SizedBox(width: double.infinity, child: FilledButton.icon(
+            key: const Key('paused-shop'), onPressed: () => openShopTab(context, ref), icon: const Icon(Icons.storefront), label: const Text('Browse Shop')))),
+        ]))
+      else if (p != null && !p.isOwner && p.activeUntil != null && p.passDaysLeft(now) <= 3)
         Card(child: ListTile(
-          key: const Key('paused-banner'), leading: const Icon(Icons.pause_circle_filled, color: C.accent),
-          title: const Text('Your AI Stylist is paused', style: TextStyle(fontWeight: FontWeight.w700)),
-          subtitle: const Text('Shop ₹100+ at Shri Radha Krishna Jewellers (6 Netaji Street, Tilak Road) for your 6-digit unlock code.'),
-          trailing: const Icon(Icons.chevron_right), onTap: () => go(context, const PassScreen()),
+          key: const Key('expiring-banner'), leading: const Icon(Icons.timer_outlined, color: Colors.orange),
+          title: Text('Your AI Stylist pass ends in ${p.passDaysLeft(now)} day${p.passDaysLeft(now) == 1 ? '' : 's'}', style: const TextStyle(fontWeight: FontWeight.w700)),
+          subtitle: const Text('Your next purchase at the shop gives a fresh 30 days. Browse the Shop →'),
+          trailing: const Icon(Icons.storefront), onTap: () => openShopTab(context, ref),
         )),
       if (fest != null)
         Card(child: ListTile(

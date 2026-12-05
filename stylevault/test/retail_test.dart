@@ -105,4 +105,23 @@ void main() {
     expect(ShopPiece.fromRow({'id': 'x', 'for_gender': 'men'}).forGender, 'men');
     expect(ShopPiece.fromRow({'id': 'x'}).toRow()['for_gender'], 'all');
   });
+
+  test('shopFilter: gender includes "everyone", price ranges skip unpriced, sorts put "price on request" last', () {
+    final ps = [
+      ShopPiece(id: 'a', title: 'A', forGender: 'men', priceMin: 900, createdAt: DateTime(2026, 1, 1)),
+      ShopPiece(id: 'b', title: 'B', forGender: 'women', priceMin: 300, isFeatured: true, createdAt: DateTime(2026, 2, 1)),
+      ShopPiece(id: 'c', title: 'C', createdAt: DateTime(2026, 3, 1)),
+      const ShopPiece(id: 'd', title: 'D', priceMin: 100, isActive: false),
+    ];
+    List<String> ids(List<ShopPiece> l) => [for (final p in l) p.id];
+    expect(ids(shopFilter(ps)), ['c', 'b', 'a']);
+    expect(ids(shopFilter(ps, forGender: 'men')), ['c', 'a']);
+    expect(ids(shopFilter(ps, sort: ShopSort.priceLow)), ['b', 'a', 'c']);
+    expect(ids(shopFilter(ps, sort: ShopSort.priceHigh)), ['a', 'b', 'c']);
+    expect(ids(shopFilter(ps, sort: ShopSort.featured)), ['b', 'c', 'a']);
+    expect(ids(shopFilter(ps, price: (500, 1000))), ['a']);
+    expect(ids(shopFilter(ps, onlyIds: {'a'})), ['a']);
+    expect(isNewPiece(ShopPiece(id: 'x', title: 'x', createdAt: DateTime(2026, 3, 1)), DateTime(2026, 3, 10)), isTrue);
+    expect(isNewPiece(ShopPiece(id: 'x', title: 'x', createdAt: DateTime(2026, 1, 1)), DateTime(2026, 3, 10)), isFalse);
+  });
 }

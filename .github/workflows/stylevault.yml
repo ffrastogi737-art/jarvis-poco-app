@@ -33,6 +33,8 @@ jobs:
 
   app:
     runs-on: ubuntu-latest
+    permissions:
+      contents: write   # publishes the APK as a GitHub Release (stable download link)
     defaults:
       run:
         working-directory: stylevault
@@ -45,7 +47,8 @@ jobs:
       - run: flutter pub get
       - run: flutter analyze
       - run: flutter test
-      # Optional: a stable release key (needed for the Play Store). See supabase/SETUP.md, step 8.
+      # A fixed release key lets each new APK install over the old one. Add the 4 ANDROID_* secrets
+      # (Settings → Secrets and variables → Actions). Without them a throw-away debug key is used.
       - name: Release signing key (if the secrets exist)
         env:
           KS_B64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
@@ -58,7 +61,7 @@ jobs:
             printf 'storeFile=upload-keystore.jks\nstorePassword=%s\nkeyAlias=%s\nkeyPassword=%s\n' "$KS_PASS" "$KEY_ALIAS" "${KEY_PASS:-$KS_PASS}" > android/key.properties
             echo "Signing with the upload keystore"
           else
-            echo "No keystore secret: the APK is signed with a temporary debug key"
+            echo "::warning::ANDROID_KEYSTORE_BASE64 is not set: the APK is signed with a temporary debug key and will NOT install over an earlier build. Add the 4 ANDROID_* secrets."
           fi
       # SUPABASE_URL / SUPABASE_ANON_KEY are GitHub secrets. The Supabase anon (publishable) key is
       # public by design. There is NO Gemini key anywhere in the app: it lives only in the Supabase Edge Function secrets.
@@ -71,3 +74,12 @@ jobs:
         with:
           name: stylevault-apk
           path: stylevault/build/app/outputs/flutter-apk/app-release.apk
+      # Stable direct link: https://github.com/<owner>/<repo>/releases/latest/download/app-release.apk
+      - name: Publish APK as a GitHub Release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: build-${{ github.run_number }}
+          name: StyleVault build ${{ github.run_number }}
+          target_commitish: ${{ github.sha }}
+          make_latest: true
+          files: stylevault/build/app/outputs/flutter-apk/app-release.apk

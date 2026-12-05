@@ -21,6 +21,7 @@ import 'package:stylevault/services/geocode.dart';
 import 'package:stylevault/services/weather.dart';
 import 'package:stylevault/widgets/common.dart';
 import 'package:stylevault/widgets/garment.dart';
+import 'package:stylevault/screens/shop.dart';
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 import 'helpers.dart';
 
@@ -74,7 +75,7 @@ final asha = {'id': 'u1', 'display_name': 'Asha Rao', 'gender': 'women', 'city':
   'phone': '919876543210', 'referral_code': 'K7M2QX', 'active_until': DateTime.now().add(const Duration(days: 20, hours: 2)).toIso8601String(), 'is_owner': false, 'activated_once': true};
 
 Future<Rig> pumpApp(WidgetTester t, {bool signedIn = true, bool profile = true, List<Item>? wardrobe, bool configured = true, Object? profileError, List<GeoPlace>? cities,
-    Map<String, dynamic> profileExtra = const {}, FakeRetail? retail, Future<Uint8List?> Function(bool)? picker}) async {
+    Map<String, dynamic> profileExtra = const {}, FakeRetail? retail, Future<Uint8List?> Function(bool)? picker, int? tab = Tabs.closet}) async {
   GoogleFonts.config.allowRuntimeFetching = false;
   // Tests use the wide 'Ahem' font, so pure overflow errors are ignored here (the layout is checked on real fonts separately).
   final prev = FlutterError.onError;
@@ -96,10 +97,18 @@ Future<Rig> pumpApp(WidgetTester t, {bool signedIn = true, bool profile = true, 
     weatherProvider.overrideWith((_) async => Weather.fallback), syncProvider.overrideWith(NoSync.new),
     retailProvider.overrideWithValue(shop),
     if (picker != null) anchorPickerProvider.overrideWithValue(picker),
+    if (tab != null) tabProvider.overrideWith(() => _Tab(tab)),
     citySearchProvider.overrideWithValue((q) async => cities ?? const [GeoPlace('Pune', 'Maharashtra', 'India', 18.52, 73.85, 'Asia/Kolkata')]),
   ], child: const StyleVaultApp()));
   await settle(t);
   return Rig(auth, backend, session, shop);
+}
+
+class _Tab extends TabIndex {
+  final int start;
+  _Tab(this.start);
+  @override
+  int build() => start;
 }
 
 /// Pumps several frames: state arrives in steps (login → profile → wardrobe), and each step needs its own frame to show.
@@ -374,6 +383,66 @@ void main() {
     expect(find.byKey(const Key('paused-banner')), findsNothing);
   });
 
+  testWidgets('Shop is the landing tab: filters, sort, wishlist, detail page and Buy at Shop records the lead', (t) async {
+    final shop = FakeRetail()..pieces.addAll([
+      ShopPiece(id: 'm1', title: 'Rope Chain', category: 'chain', forGender: 'men', priceMin: 900, createdAt: DateTime(2026, 1, 1)),
+      ShopPiece(id: 'w1', title: 'Kundan Necklace', category: 'necklace', forGender: 'women', priceMin: 1500, isFeatured: true, createdAt: DateTime(2026, 2, 1)),
+      ShopPiece(id: 'a1', title: 'Temple Ring', category: 'ring', brand: 'Neeraj Jewellers', createdAt: DateTime(2026, 3, 1)),
+    ]);
+    await pumpApp(t, retail: shop, tab: null);
+    expect(find.text('Shri Radha Krishna Jewellers'), findsWidgets);
+    expect(find.text('Kundan Necklace'), findsOneWidget); // asha is a woman: women + everyone pieces
+    expect(find.text('Temple Ring'), findsOneWidget);
+    expect(find.text('Rope Chain'), findsNothing);
+    expect(find.text('Price on request'), findsOneWidget);
+    expect(find.text(expiredHint), findsNothing);
+
+    await tapText(t, 'Men');
+    expect(find.text('Rope Chain'), findsOneWidget);
+    expect(find.text('Kundan Necklace'), findsNothing);
+    await tapText(t, 'All');
+    await t.enterText(find.byKey(const Key('shop-search')), 'temple');
+    await settle(t);
+    expect(find.text('Rope Chain'), findsNothing);
+    expect(find.text('Temple Ring'), findsOneWidget);
+    await t.enterText(find.byKey(const Key('shop-search')), '');
+    await settle(t);
+
+    await t.tap(find.byTooltip('Save').first);
+    await settle(t);
+    expect(find.text('Saved (1)'), findsOneWidget);
+
+    await tapText(t, 'Temple Ring');
+    expect(find.text('Made for'), findsOneWidget);
+    expect(find.text('Complete the Look'), findsOneWidget);
+    await t.tap(find.text('Buy at Shop').first);
+    await settle(t);
+    expect(shop.holds, ['a1']);
+    await pop(t);
+    expect(find.text('Recently Viewed'), findsOneWidget);
+  });
+
+  testWidgets('expired pass: Shop still works with the code hint, and "Browse Shop" in the stylist goes to the Shop', (t) async {
+    final shop = FakeRetail()..pieces.add(const ShopPiece(id: 'w1', title: 'Kundan Necklace', priceMin: 1500));
+    await pumpApp(t, retail: shop, tab: null, profileExtra: {'active_until': DateTime.now().subtract(const Duration(days: 1)).toIso8601String()});
+    expect(find.text('Kundan Necklace'), findsOneWidget);
+    expect(find.text(expiredHint), findsOneWidget);
+    await tapText(t, 'AI Stylist');
+    expect(find.text('Your 30-day AI Stylist pass has ended'), findsOneWidget);
+    await t.tap(find.byKey(const Key('paused-shop')));
+    await settle(t);
+    expect(find.text('Kundan Necklace'), findsOneWidget);
+  });
+
+  testWidgets('a pass ending in 2 days shows a reminder that leads to the Shop', (t) async {
+    await pumpApp(t, profileExtra: {'active_until': DateTime.now().add(const Duration(days: 2)).toIso8601String()});
+    await tapText(t, 'AI Stylist');
+    expect(find.byKey(const Key('expiring-banner')), findsOneWidget);
+    await t.tap(find.byKey(const Key('expiring-banner')));
+    await settle(t);
+    expect(find.text('1-Gram Gold-Plated Jewellery'), findsOneWidget);
+  });
+
   testWidgets('shop owner: hidden panel makes codes, adds catalogue pieces and lists 24h holds', (t) async {
     final rig = await pumpApp(t, profileExtra: {'is_owner': true});
     await t.tap(find.byIcon(Icons.settings_outlined));
@@ -453,7 +522,7 @@ void main() {
     final showroom = find.byKey(const Key('showroom'));
     await t.ensureVisible(showroom);
     expect(find.text('50% Retail Exchange'), findsOneWidget);
-    await t.tap(find.descendant(of: showroom, matching: find.text('Hold at Shop (24h)')));
+    await t.tap(find.descendant(of: showroom, matching: find.text('Buy at Shop')));
     await settle(t);
     expect(shop.holds, ['j1']);
     await t.tap(find.descendant(of: showroom, matching: find.text('Choose this')));

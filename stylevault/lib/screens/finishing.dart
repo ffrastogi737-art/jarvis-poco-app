@@ -8,6 +8,7 @@ import '../services/engagement.dart';
 import '../theme.dart';
 import '../widgets/common.dart';
 import 'owner.dart' show ShopImage;
+import 'shop.dart' show PieceScreen, buyAtShop, gold;
 
 /// "Explore Finishing Touches" under a look: the shops' own jewellery first, then online links for what is missing.
 class FinishingTouches extends ConsumerWidget {
@@ -74,77 +75,54 @@ class ShowroomRow extends ConsumerWidget {
   const ShowroomRow(this.pieces, {super.key, this.onChoose, this.chosenId});
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final config = ref.watch(appConfigProvider).value ?? const {}, api = ref.read(retailProvider);
+    final api = ref.read(retailProvider);
     return SizedBox(
       height: onChoose == null ? 300 : 336,
       child: ListView.separated(
         key: const Key('showroom'), scrollDirection: Axis.horizontal, itemCount: pieces.length,
         separatorBuilder: (_, _) => const SizedBox(width: 12),
-        itemBuilder: (_, i) => _ShowroomCard(pieces[i], api.imageUrl(pieces[i].imagePath), shopInfo(config, pieces[i].brand),
+        itemBuilder: (_, i) => _ShowroomCard(pieces[i], api.imageUrl(pieces[i].imagePath),
             onChoose: onChoose == null ? null : () => onChoose!(pieces[i]), chosen: chosenId == pieces[i].id),
       ),
     );
   }
 }
 
-class _ShowroomCard extends ConsumerStatefulWidget {
+class _ShowroomCard extends ConsumerWidget {
   final ShopPiece piece;
   final String url;
-  final Map<String, dynamic> shop;
   final VoidCallback? onChoose;
   final bool chosen;
-  const _ShowroomCard(this.piece, this.url, this.shop, {this.onChoose, this.chosen = false});
-  @override
-  ConsumerState<_ShowroomCard> createState() => _ShowroomCardState();
-}
-
-class _ShowroomCardState extends ConsumerState<_ShowroomCard> {
-  bool held = false, busy = false;
-
-  Future<void> _hold() async {
-    setState(() => busy = true);
-    final messenger = ScaffoldMessenger.of(context);
-    try {
-      await ref.read(retailProvider).hold(widget.piece.id);
-      setState(() => held = true);
-      messenger.showSnackBar(SnackBar(content: Text('Held for 24 hours at ${widget.piece.brand}. ${widget.shop['address'] ?? ''}')));
-    } catch (e) {
-      messenger.showSnackBar(const SnackBar(content: Text('Could not hold it — check your internet and try again')));
-    } finally {
-      if (mounted) setState(() => busy = false);
-    }
-  }
+  const _ShowroomCard(this.piece, this.url, {this.onChoose, this.chosen = false});
 
   @override
-  Widget build(BuildContext context) {
-    final p = widget.piece;
-    final wa = whatsappUrl('${widget.shop['whatsapp'] ?? ''}', 'Namaste! I saw "${p.title}" in the StyleVault app. Is it available?');
-    return Container(
+  Widget build(BuildContext context, WidgetRef ref) {
+    final p = piece;
+    return GestureDetector(
+      onTap: () => go(context, PieceScreen(p)),
+      child: Container(
       width: 190, decoration: cardDeco(context, r: 18), clipBehavior: Clip.antiAlias,
       child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
         Stack(children: [
-          ShopImage(widget.url, size: 190),
+          ShopImage(url, size: 190),
           if (p.exchangeBadge)
             Positioned(left: 8, top: 8, child: Container(
               padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-              decoration: BoxDecoration(color: const Color(0xFFB08A3E), borderRadius: BorderRadius.circular(10)),
+              decoration: BoxDecoration(color: gold, borderRadius: BorderRadius.circular(10)),
               child: const Text('50% Retail Exchange', style: TextStyle(color: Colors.white, fontSize: 10.5, fontWeight: FontWeight.w700)))),
         ]),
         Padding(
           padding: const EdgeInsets.fromLTRB(10, 8, 10, 0),
           child: Text(p.title, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontWeight: FontWeight.w700)),
         ),
-        Padding(padding: const EdgeInsets.symmetric(horizontal: 10), child: Text([p.price, p.brand.split(' ').first].where((s) => s.isNotEmpty).join(' · '), maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(color: C.grey, fontSize: 12))),
+        Padding(padding: const EdgeInsets.symmetric(horizontal: 10), child: Text([p.price.isEmpty ? 'Price on request' : p.price, p.brand.split(' ').first].join(' · '), maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(color: C.grey, fontSize: 12))),
         const Spacer(),
-        Row(children: [
-          Expanded(child: TextButton(onPressed: held || busy ? null : _hold, child: Text(held ? 'Held ✓' : 'Hold at Shop (24h)', style: const TextStyle(fontSize: 12)))),
-          if (wa.isNotEmpty) IconButton(tooltip: 'Ask on WhatsApp', icon: const Icon(Icons.chat, color: Colors.green, size: 20), onPressed: () => openLink(context, wa)),
-        ]),
-        if (widget.onChoose != null)
+        SizedBox(width: double.infinity, child: TextButton.icon(onPressed: () => buyAtShop(context, ref, p), icon: const Icon(Icons.storefront, size: 18), label: const Text('Buy at Shop', style: TextStyle(fontSize: 12.5)))),
+        if (onChoose != null)
           Padding(padding: const EdgeInsets.fromLTRB(8, 0, 8, 8), child: SizedBox(width: double.infinity, child: FilledButton(
-            onPressed: widget.onChoose, style: FilledButton.styleFrom(minimumSize: const Size.fromHeight(34), padding: EdgeInsets.zero),
-            child: Text(widget.chosen ? 'Chosen ✓' : 'Choose this', style: const TextStyle(fontSize: 12.5))))),
+            onPressed: onChoose, style: FilledButton.styleFrom(minimumSize: const Size.fromHeight(34), padding: EdgeInsets.zero),
+            child: Text(chosen ? 'Chosen ✓' : 'Choose this', style: const TextStyle(fontSize: 12.5))))),
       ]),
-    );
+    ));
   }
 }

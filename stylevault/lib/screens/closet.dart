@@ -212,7 +212,7 @@ class _MyClosetState extends ConsumerState<_MyCloset> {
             Text(styleSummary(all), maxLines: 4, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 14.5, height: 1.35)),
             const SizedBox(height: 10),
             GestureDetector(
-              onTap: () => widget.onTab(3),
+              onTap: () => widget.onTab(4),
               child: Row(children: [
                 Container(width: 40, height: 1.5, color: C.grey), const SizedBox(width: 8),
                 const Flexible(child: Text('View style breakdown', style: TextStyle(fontWeight: FontWeight.w700, fontSize: 13))),

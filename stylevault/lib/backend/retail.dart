@@ -8,7 +8,7 @@ import 'package:uuid/uuid.dart';
 /// The two shops (also the only brands the database accepts for catalogue pieces).
 const shopBrands = ['Shri Radha Krishna Jewellers', 'Neeraj Jewellers'];
 const jewelleryTones = {'yellow': '22K Yellow 1-Gram Gold', 'rose': 'Rose Gold', 'antique': 'Antique'};
-const jewelleryKinds = ['necklace', 'chain', 'pendant', 'earrings', 'bangles', 'bracelet', 'kada', 'ring', 'maang tikka', 'set', 'other'];
+const jewelleryKinds = ['necklace', 'chain', 'pendant', 'earrings', 'bangles', 'bracelet', 'kada', 'ring', 'mangalsutra', 'maang tikka', 'set', 'other'];
 /// Who a piece is made for (`for_gender`): shown next to the owner's choice and used to match the customer.
 const jewelleryFor = {'all': 'Everyone', 'men': 'Men', 'women': 'Women'};
 
@@ -17,9 +17,10 @@ class ShopPiece {
   final String id, title, category, brand, tone, imagePath, forGender;
   final int? priceMin, priceMax;
   final List<String> occasions;
-  final bool exchangeBadge, isActive;
+  final bool exchangeBadge, isActive, isFeatured;
+  final DateTime? createdAt;
   const ShopPiece({required this.id, required this.title, this.category = 'set', this.brand = 'Shri Radha Krishna Jewellers',
-      this.tone = 'yellow', this.imagePath = '', this.priceMin, this.priceMax, this.occasions = const [], this.exchangeBadge = false, this.isActive = true, this.forGender = 'all'});
+      this.tone = 'yellow', this.imagePath = '', this.priceMin, this.priceMax, this.occasions = const [], this.exchangeBadge = false, this.isActive = true, this.forGender = 'all', this.isFeatured = false, this.createdAt});
 
   factory ShopPiece.fromRow(Map<String, dynamic> r) => ShopPiece(
         id: '${r['id']}', title: '${r['title'] ?? ''}', category: '${r['category'] ?? 'set'}', brand: '${r['brand'] ?? ''}',
@@ -27,11 +28,12 @@ class ShopPiece {
         priceMin: (r['price_min'] as num?)?.toInt(), priceMax: (r['price_max'] as num?)?.toInt(),
         occasions: [for (final o in (r['occasions'] as List? ?? const [])) '$o'],
         exchangeBadge: r['exchange_badge'] == true, isActive: r['is_active'] != false, forGender: '${r['for_gender'] ?? 'all'}',
+        isFeatured: r['is_featured'] == true, createdAt: DateTime.tryParse('${r['created_at'] ?? ''}'),
       );
 
   Map<String, dynamic> toRow() => {
         'id': id, 'title': title, 'category': category, 'brand': brand, 'tone': tone, 'image_path': imagePath,
-        'price_min': priceMin, 'price_max': priceMax, 'occasions': occasions, 'exchange_badge': exchangeBadge, 'is_active': isActive, 'for_gender': forGender,
+        'price_min': priceMin, 'price_max': priceMax, 'occasions': occasions, 'exchange_badge': exchangeBadge, 'is_active': isActive, 'for_gender': forGender, 'is_featured': isFeatured,
       };
 
   String get price => switch ((priceMin, priceMax)) {
@@ -215,6 +217,51 @@ final styleRefsProvider = FutureProvider.autoDispose<List<StyleRef>>((ref) async
 final affiliateLinksProvider = FutureProvider.autoDispose<List<AffLink>>((ref) => ref.read(retailProvider).affiliateLinks());
 
 // ───────────────────────── small pure helpers (unit-tested) ─────────────────────────
+enum ShopSort {
+  recent('Recently Arrived'), priceLow('Price: Low to High'), priceHigh('Price: High to Low'), featured('Popular / Featured');
+  final String label;
+  const ShopSort(this.label);
+}
+
+/// Price filter chips: (label, min, max) in rupees; null = open-ended.
+const priceRanges = <(String, int?, int?)>[('Any price', null, null), ('Under ₹500', null, 499), ('₹500 – ₹1000', 500, 1000), ('₹1000 – ₹2500', 1000, 2500), ('₹2500+', 2500, null)];
+
+/// Added in the last 14 days.
+bool isNewPiece(ShopPiece p, DateTime now) => p.createdAt != null && now.difference(p.createdAt!).inDays < 14;
+
+/// The Shop tab: active pieces after the chosen filters, in the chosen order. Pieces with no price go last when sorting by price.
+List<ShopPiece> shopFilter(List<ShopPiece> all, {String forGender = 'all', String category = '', String brand = '', String tone = '',
+    (int?, int?) price = (null, null), String query = '', ShopSort sort = ShopSort.recent, Set<String>? onlyIds}) {
+  final q = query.trim().toLowerCase();
+  final (lo, hi) = price;
+  final out = all.where((p) {
+    if (!p.isActive) return false;
+    if (forGender != 'all' && p.forGender != 'all' && p.forGender != forGender) return false;
+    if (category.isNotEmpty && p.category != category) return false;
+    if (brand.isNotEmpty && p.brand != brand) return false;
+    if (tone.isNotEmpty && p.tone != tone) return false;
+    if (lo != null || hi != null) {
+      final v = p.priceMin ?? p.priceMax;
+      if (v == null || (lo != null && v < lo) || (hi != null && v > hi)) return false;
+    }
+    if (q.isNotEmpty && !'${p.title} ${p.category} ${p.brand}'.toLowerCase().contains(q)) return false;
+    return onlyIds == null || onlyIds.contains(p.id);
+  }).toList();
+  int newest(ShopPiece a, ShopPiece b) => (b.createdAt ?? DateTime(2000)).compareTo(a.createdAt ?? DateTime(2000));
+  int byPrice(ShopPiece a, ShopPiece b, int Function(ShopPiece) v, bool asc) {
+    final x = a.priceMin ?? a.priceMax, y = b.priceMin ?? b.priceMax;
+    if (x == null || y == null) return x == null ? (y == null ? 0 : 1) : -1;
+    return asc ? v(a).compareTo(v(b)) : v(b).compareTo(v(a));
+  }
+  out.sort(switch (sort) {
+    ShopSort.recent => newest,
+    ShopSort.priceLow => (a, b) => byPrice(a, b, (p) => p.priceMin ?? p.priceMax!, true),
+    ShopSort.priceHigh => (a, b) => byPrice(a, b, (p) => p.priceMax ?? p.priceMin!, false),
+    ShopSort.featured => (a, b) => a.isFeatured == b.isFeatured ? newest(a, b) : (a.isFeatured ? -1 : 1),
+  });
+  return out;
+}
+
 /// Showroom pieces that suit this look: active, the chosen metal tone first, then ones made for the occasion.
 /// [gender] ('men' / 'women') drops pieces made for the other one and puts ones made for this customer first.
 List<ShopPiece> showroomMatches(List<ShopPiece> all, {String occasion = '', String tone = '', List<String> tags = const [], String gender = ''}) {
