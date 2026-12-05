@@ -46,7 +46,6 @@ class FakeAuth implements AuthApi {
     emit(AppUser('u1', null));
   }
   @override
-  Future<void> signInWithGoogle() async { calls.add('google'); emit(const AppUser('u1', 'g@x.com')); }
   @override
   Future<void> signOut() async { calls.add('signout'); emit(null); }
 }

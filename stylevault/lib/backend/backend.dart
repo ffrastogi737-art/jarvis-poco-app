@@ -2,10 +2,8 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:google_sign_in/google_sign_in.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
-import 'config.dart';
 import 'errors.dart';
 import 'profile.dart';
 
@@ -21,7 +19,6 @@ abstract class AuthApi {
   Stream<AppUser?> get changes;
   /// Mobile number + 4-digit PIN through the pin-auth Edge Function ([create] = new account).
   Future<void> signInWithPin(String phone, String pin, {bool create = false, String name = ''});
-  Future<void> signInWithGoogle();
   Future<void> signOut();
 }
 
@@ -34,7 +31,6 @@ String friendlyAuthMessage(String m) {
 
 class SupabaseAuthApi implements AuthApi {
   GoTrueClient get _a => Supabase.instance.client.auth;
-  static bool _googleReady = false;
   AppUser? _map(User? u) => u == null ? null : AppUser(u.id, u.email);
 
   @override
@@ -70,26 +66,7 @@ class SupabaseAuthApi implements AuthApi {
       });
 
   @override
-  Future<void> signInWithGoogle() async {
-    if (Env.googleWebClientId.isEmpty) throw const AuthFailure('Google sign-in is not set up in this build (GOOGLE_WEB_CLIENT_ID missing)');
-    try {
-      if (!_googleReady) {
-        await GoogleSignIn.instance.initialize(serverClientId: Env.googleWebClientId);
-        _googleReady = true;
-      }
-      final account = await GoogleSignIn.instance.authenticate();
-      final idToken = account.authentication.idToken;
-      if (idToken == null) throw const AuthFailure('Google did not return a sign-in token');
-      await _guard(() => _a.signInWithIdToken(provider: OAuthProvider.google, idToken: idToken));
-    } on GoogleSignInException catch (e) {
-      if (e.code == GoogleSignInExceptionCode.canceled) return; // user closed the chooser: not an error
-      throw AuthFailure('Google sign-in failed (${e.code.name}). Check the Google setup in SETUP.md');
-    }
-  }
-
-  @override
   Future<void> signOut() async {
-    try { await GoogleSignIn.instance.signOut(); } catch (_) {}
     await _a.signOut();
   }
 }

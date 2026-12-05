@@ -45,7 +45,7 @@ jobs:
       - run: flutter pub get
       - run: flutter analyze
       - run: flutter test
-      # Optional: a stable release key (needed for Google Sign-In and the Play Store). See supabase/SETUP.md, step 8.
+      # Optional: a stable release key (needed for the Play Store). See supabase/SETUP.md, step 8.
       - name: Release signing key (if the secrets exist)
         env:
           KS_B64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
@@ -60,14 +60,13 @@ jobs:
           else
             echo "No keystore secret: the APK is signed with a temporary debug key"
           fi
-      # SUPABASE_URL / SUPABASE_ANON_KEY / GOOGLE_WEB_CLIENT_ID are GitHub secrets. The Supabase anon (publishable) key is
+      # SUPABASE_URL / SUPABASE_ANON_KEY are GitHub secrets. The Supabase anon (publishable) key is
       # public by design. There is NO Gemini key anywhere in the app: it lives only in the Supabase Edge Function secrets.
       - name: Build release APK
         env:
           SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
           SUPABASE_ANON_KEY: ${{ secrets.SUPABASE_ANON_KEY }}
-          GOOGLE_WEB_CLIENT_ID: ${{ secrets.GOOGLE_WEB_CLIENT_ID }}
-        run: flutter build apk --release --dart-define=SUPABASE_URL="$SUPABASE_URL" --dart-define=SUPABASE_ANON_KEY="$SUPABASE_ANON_KEY" --dart-define=GOOGLE_WEB_CLIENT_ID="$GOOGLE_WEB_CLIENT_ID" --dart-define=BUILD_NUMBER="$GITHUB_RUN_NUMBER" --build-number="$GITHUB_RUN_NUMBER"
+        run: flutter build apk --release --dart-define=SUPABASE_URL="$SUPABASE_URL" --dart-define=SUPABASE_ANON_KEY="$SUPABASE_ANON_KEY" --dart-define=BUILD_NUMBER="$GITHUB_RUN_NUMBER" --build-number="$GITHUB_RUN_NUMBER"
       - uses: actions/upload-artifact@v4
         with:
           name: stylevault-apk

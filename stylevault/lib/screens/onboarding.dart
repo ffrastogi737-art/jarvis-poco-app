@@ -30,7 +30,7 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
   @override
   void initState() {
     super.initState();
-    name.text = ref.read(profileProvider).value?.displayName ?? ''; // name given at PIN signup / by Google
+    name.text = ref.read(profileProvider).value?.displayName ?? ''; // name given at PIN signup
   }
 
   @override

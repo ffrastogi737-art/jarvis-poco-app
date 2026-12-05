@@ -451,7 +451,7 @@ class _Leads extends ConsumerWidget {
                   for (final l in leads)
                     Card(child: ListTile(
                       title: Text('${l.name.isEmpty ? 'Customer' : l.name} · ${l.itemTitle}', style: const TextStyle(fontWeight: FontWeight.w600)),
-                      subtitle: Text('${l.phone.isEmpty ? 'No phone (Google login)' : '+${l.phone}'}\n'
+                      subtitle: Text('${l.phone.isEmpty ? 'No phone' : '+${l.phone}'}\n'
                           '${l.status == 'held' ? (l.expiresAt.isAfter(DateTime.now()) ? 'Held until ${_date(l.expiresAt)}' : 'Hold expired') : l.status == 'visited' ? 'Visited ✓' : 'Cancelled'}'),
                       isThreeLine: true,
                       trailing: Row(mainAxisSize: MainAxisSize.min, children: [

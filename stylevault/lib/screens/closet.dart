@@ -14,7 +14,6 @@ import 'generator.dart';
 import 'result.dart';
 import 'saved_outfits.dart';
 import 'settings.dart';
-import 'tryon.dart';
 
 /// Main screen: "My Closet | Styling" switch at the top.
 class ClosetScreen extends ConsumerStatefulWidget {
@@ -390,11 +389,7 @@ class _StylingState extends ConsumerState<_Styling> {
       const SizedBox(height: 22),
       PrimaryButton('Create an Outfit', onTap: () => go(context, const GeneratorScreen())),
       const SizedBox(height: 12),
-      Row(children: [
-        Expanded(child: Pill('Try-On', icon: Icons.person_outline, height: 50, onTap: () => go(context, const TryOnScreen()))),
-        const SizedBox(width: 10),
-        Expanded(child: Pill('Saved Outfits', icon: Icons.bookmark_border, height: 50, onTap: () => go(context, const SavedOutfitsScreen()))),
-      ]),
+      Pill('Saved Outfits', icon: Icons.bookmark_border, height: 50, onTap: () => go(context, const SavedOutfitsScreen())),
     ]);
   }
 }

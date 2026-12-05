@@ -126,9 +126,9 @@ void main() {
     expect(find.textContaining('not connected to a backend'), findsOneWidget);
   });
 
-  testWidgets('signed out: mobile + PIN login validates, shows server errors, signs up with a name; Google is the second option', (t) async {
+  testWidgets('signed out: mobile + PIN login validates, shows server errors, signs up with a name; (Google sign-in is gone)', (t) async {
     final rig = await pumpApp(t, signedIn: false, profile: false);
-    expect(find.text('Continue with Google'), findsOneWidget);
+    expect(find.text('Continue with Google'), findsNothing);
 
     await tapText(t, 'Log in');
     expect(find.text('Enter your 10-digit mobile number'), findsOneWidget);
@@ -153,9 +153,7 @@ void main() {
     expect(find.text('Welcome to StyleVault'), findsOneWidget); // signed in, onboarding next
     await rig.auth.signOut();
     await settle(t);
-
-    await tapText(t, 'Continue with Google');
-    expect(find.text('Welcome to StyleVault'), findsOneWidget); // signed in, but no profile yet
+    expect(find.text('New here? Create an account'), findsOneWidget); // back at the login screen
   });
 
   testWidgets('onboarding: Continue needs a name AND a chosen city; the profile saved has the exact city, coordinates and timezone', (t) async {
@@ -252,9 +250,6 @@ void main() {
     await tapText(t, 'Mark as worn today');
     await pop(t);
     await pop(t);
-    await tapText(t, 'Try-On');
-    await tapText(t, 'Apply Outfit');
-    await pop(t);
     await tapText(t, 'Party'); // occasion card
     expect(find.text('Outfit Result'), findsOneWidget);
     await pop(t);
@@ -335,7 +330,7 @@ void main() {
     await settle(t, 800);
     expect(rig.backend.deleted, isTrue);
     expect(rig.session.ended, 1);
-    expect(find.text('Continue with Google'), findsOneWidget); // back at the login screen
+    expect(find.text('New here? Create an account'), findsOneWidget); // back at the login screen
   });
 
   testWidgets('settings: Log out ends the session and returns to the login screen', (t) async {
@@ -345,7 +340,7 @@ void main() {
     await tapText(t, 'Log out');
     await settle(t, 800);
     expect(rig.session.ended, 1);
-    expect(find.text('Continue with Google'), findsOneWidget);
+    expect(find.text('New here? Create an account'), findsOneWidget);
   });
 
   testWidgets('expired pass: the stylist shows "paused", a 6-digit code + friend referral unlocks it', (t) async {
